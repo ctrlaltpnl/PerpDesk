@@ -644,6 +644,13 @@ _mids = {"at": 0, "data": {}}
 _meta = {"at": 0, "maxLev": {}}
 
 
+def all_mids():
+    """Every coin's current mid price (refreshed at most every 3 seconds)."""
+    if time.time() - _mids["at"] > 3:
+        _mids.update(at=time.time(), data=post({"type": "allMids"}))
+    return _mids["data"]
+
+
 def coin_price(coin):
     """Current mid price and the coin's max leverage on Hyperliquid (for the liquidation estimate)."""
     if time.time() - _mids["at"] > 3:
@@ -781,6 +788,11 @@ class Handler(BaseHTTPRequestHandler):
             if not data:
                 return self.send(404, {"error": "no logo"}, cache="max-age=600")
             return self.send(200, data, ctype if ctype.startswith("image/") and "svg" not in ctype else "image/png", cache="max-age=604800")
+        if url.path == "/api/mids":
+            try:
+                return self.send(200, all_mids())
+            except Exception as e:
+                return self.send(502, {"error": str(e)[:200]})
         if url.path == "/api/price":
             try:
                 return self.send(200, coin_price(q.get("coin", "")))

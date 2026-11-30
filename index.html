@@ -630,6 +630,7 @@ function showTab(name) {
   if (tab === "live") { unseen = 0; $("#liveBadge").hidden = true; }
   if (tab === "leaders") loadLeaders();
   if (tab === "heat") loadHeat();
+  if (tab === "live") loadMids().then(render);
   render();
 }
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
@@ -637,6 +638,7 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => showTab(b
 // ---------- polling ----------
 async function refresh() {
   try { S = await api("/api/state"); } catch (e) { $("#status").innerHTML = '<span class="neg">Server not reachable</span>'; return; }
+  if (tab === "live") await loadMids();   // current prices for the Live Trades PnL
   const evs = S.events;
   if (lastEventId !== null) {
     const fresh = evs.filter(e => e.id > lastEventId);
@@ -832,6 +834,29 @@ function detail(e) {
   if (e.kind === "ADDED" || e.kind === "CUT") return `${e.changePct > 0 ? "+" : ""}${Math.round(e.changePct)}% size, now ${money(e.value)}`;
   return `${money(e.value)} at ${px(e.entry)}, ${e.lev}x` + (e.liq ? `, liq ${px(e.liq)}` : "");
 }
+// PnL that keeps moving: closed trades show what was realized; open ones are worked out from the current price
+let mids = {};
+async function loadMids() { try { mids = await api("/api/mids"); } catch {} }
+function livePnlCell(e) {
+  const cell = (v, title, pre = "") => `<td class="num ${cls(v)}" title="${esc(title)}">${v == null ? "–" : pre + money(v, 1)}</td>`;
+  if (e.kind === "CLOSED") return cell(e.pnl ?? e.upnl, e.pnl != null ? "Realized PnL when they closed" : "Open PnL just before they closed");
+  const dir = e.side === "LONG" ? 1 : -1, mid = parseFloat(mids[e.coin]);
+  const w = W(e.addr), pos = w && w.positions[e.coin];
+  // was it closed or flipped after this row? then the trade is over: show what it ended at
+  const later = S.events.find(x => x.id > e.id && x.addr === e.addr && x.coin === e.coin && (x.kind === "CLOSED" || x.kind === "FLIPPED"));
+  if (later && !(pos && pos.side === e.side && later.kind === "FLIPPED" && later.side === e.side)) {
+    const v = later.kind === "CLOSED" ? (later.pnl ?? later.upnl) : null;
+    return `<td class="num ${cls(v)}" title="They ${later.kind.toLowerCase()} this position ${ago(later.t, S.now)} ago">${v == null ? '<span class="dim">closed</span>' : money(v, 1) + ' <span class="dim">closed</span>'}</td>`;
+  }
+  // still open: their whole position's PnL at the current price (falls back to the last poll)
+  if (pos && pos.side === e.side) {
+    const v = mid ? dir * pos.size * (mid - pos.entry) : pos.upnl;
+    return cell(v, `Their open PnL on this ${e.coin} position now` + (mid ? ` (price ${px(mid)})` : ""));
+  }
+  // no position data: a rough guess from this row's size and entry
+  if (mid && e.entry && e.value) return cell(dir * (e.value / e.entry) * (mid - e.entry), `Estimate from this trade's size and entry at today's price (${px(mid)})`, "≈");
+  return cell(e.upnl, "PnL when this happened");
+}
 function renderLive() {
   const q = $("#lSearch").value.toLowerCase();
   const rows = S.events.slice().reverse().filter(e => (!kind || e.kind === kind) && (!q || labelOf(e).toLowerCase().includes(q) || e.coin.toLowerCase().includes(q)));
@@ -844,7 +869,7 @@ function renderLive() {
     <td class="num">${px(e.entry)}</td>
     <td class="num dim">${e.lev ?? "–"}x</td>
     <td class="num">${money(e.value)}</td>
-    <td class="num ${cls(e.pnl ?? e.upnl)}">${e.kind === "CLOSED" ? money(e.pnl ?? e.upnl, 1) : e.upnl != null ? money(e.upnl,1) : "–"}</td>
+    ${livePnlCell(e)}
     <td class="dim">${esc(detail(e))}</td>
     <td style="text-align:right;white-space:nowrap">${["OPENED", "ADDED", "FLIPPED"].includes(e.kind) && e.entry ? `<button class="btn small primary" data-tail="${e.id}" title="Work out this position with your own margin">Tail ?</button> ` : ""}<button class="btn small" data-ev="${e.id}" title="Chart of this trade at ${esc(new Date(e.t * 1000).toLocaleString())}">📈 See trade</button></td></tr>`).join("") ||
     `<tr><td colspan="11" class="empty">No trades yet. When a watched wallet opens or closes a position, it shows up here, with an on-screen alert.</td></tr>`;
