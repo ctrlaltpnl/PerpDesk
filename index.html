@@ -148,7 +148,7 @@ table.mon td, #tab-wallets td { font-size: 12px; }
 .pc-pos { display: grid; grid-template-columns: auto 1fr auto auto; gap: 5px 8px; align-items: center; margin-top: 7px; font-size: 12px; }
 
 /* chart panel: a tahj-desktop style window */
-.chartpanel { position: fixed; top: calc(var(--hdr, 0px) + 10px); left: 18px; right: 18px; bottom: 14px; z-index: 25; display: none; flex-direction: column;
+.chartpanel { position: fixed; top: calc(var(--hdr, 0px) + 10px); left: 18px; right: 18px; bottom: calc(var(--ftr, 0px) + 14px); z-index: 25; display: none; flex-direction: column;
   background: var(--paper); border: 2px solid #000; overflow: hidden; box-shadow: 7px 7px 0 rgba(0,0,0,.75); }
 .chartpanel.open { display: flex; }
 .cp-head { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-bottom: 2px solid #000; color: var(--on-accent);
@@ -296,7 +296,7 @@ table.mon td .btn.small { padding: 1px 6px; }
 .bar { height: 8px; background: var(--short); overflow: hidden; margin: 0 14px 10px; border: 1px solid #000; }
 .bar > div { height: 100%; background: var(--long); }
 .empty { padding: 40px; text-align: center; color: var(--grey); font-family: var(--mono); }
-.drawer { position: fixed; top: var(--hdr, 0px); right: 0; bottom: 0; width: min(680px, 100%); background: var(--paper); border-left: 2px solid #000;
+.drawer { position: fixed; top: var(--hdr, 0px); right: 0; bottom: var(--ftr, 0px); width: min(680px, 100%); background: var(--paper); border-left: 2px solid #000;
   transform: translateX(100%); transition: transform .2s; z-index: 20; display: flex; flex-direction: column; }
 .drawer.open { transform: none; box-shadow: -7px 0 0 rgba(0,0,0,.6); }
 .drawer .head { padding: 12px 16px; border-bottom: 2px solid #000; display: flex; gap: 12px; align-items: center; background: var(--soft); }
@@ -313,7 +313,38 @@ table.mon td .btn.small { padding: 1px 6px; }
 .edit-av .drop { border-radius: 50%; cursor: pointer; }
 .edit-av .drop.over { outline: 3px dashed var(--lime); outline-offset: 3px; }
 .row-end { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
-#toasts { position: fixed; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 10px; z-index: 40; }
+#toasts { position: fixed; right: 16px; bottom: calc(var(--ftr, 0px) + 12px); display: flex; flex-direction: column; gap: 10px; z-index: 40; }
+/* footer: prices, favorites, toast colors and history */
+footer { position: sticky; bottom: 0; z-index: 6; display: flex; align-items: center; gap: 14px; padding: 5px 12px;
+  background: var(--paper); border-top: 2px solid #000; font: 500 11px var(--mono); }
+body.app footer { position: static; flex: none; }
+.tick { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+.tick b { font-weight: 700; color: var(--grey); }
+.tick .mono { font-weight: 700; color: var(--ink); }
+.tick:hover b { color: var(--lime); }
+.fbtn { background: var(--soft); border: 2px solid #000; padding: 2px 9px; cursor: pointer; font: 700 11px var(--mono); color: var(--ink); white-space: nowrap; }
+.fbtn:hover, .fbtn.on { background: var(--lime); color: var(--on-accent); }
+.fbtn .badge { background: var(--pink); color: #fff; padding: 0 5px; border: 1px solid #000; margin-left: 4px; }
+.fpop { position: fixed; bottom: calc(var(--ftr, 34px) + 8px); left: 12px; z-index: 44; width: min(420px, calc(100vw - 24px)); max-height: 60vh; overflow: auto;
+  display: none; background: var(--paper); border: 2px solid #000; box-shadow: 6px 6px 0 #000; padding: 12px; }
+.fpop.right { left: auto; right: 12px; }
+.fpop.open { display: block; }
+.fpop h4 { margin: 0 0 10px; color: var(--lime); font: 800 12px var(--display); letter-spacing: .6px; text-transform: uppercase; display: flex; align-items: center; gap: 8px; }
+.fpop h4 .spacer { flex: 1; }
+.hist-item { display: flex; gap: 9px; align-items: center; padding: 6px 8px; margin-bottom: 6px; background: var(--soft); border: 1px solid #000; border-left: 5px solid var(--lime); cursor: pointer; }
+.hist-item:hover { outline: 2px solid var(--pink); }
+.hist-item b { display: block; font: 700 11px var(--mono); }
+.hist-item .dim { font-size: 11px; }
+.hist-item .when { margin-left: auto; color: var(--grey); font: 500 10px var(--mono); white-space: nowrap; }
+.fav-item { display: flex; gap: 9px; align-items: center; padding: 6px 2px; border-bottom: 1px solid var(--rowline); }
+.fav-item .grow { flex: 1; min-width: 0; }
+.tc-row { display: grid; grid-template-columns: 1fr 40px 1.4fr; gap: 10px; align-items: center; margin-bottom: 8px; font: 700 11px var(--mono); }
+.tc-row input[type=color] { width: 40px; height: 26px; padding: 0; border: 2px solid #000; background: none; cursor: pointer; }
+.tc-prev { padding: 5px 8px; border: 1px solid #000; border-left: 5px solid; font: 600 10px var(--mono); }
+.star { background: none; border: 0; padding: 0 2px; cursor: pointer; color: var(--grey); font-size: 14px; line-height: 1; }
+.star.on { color: #ffd400; text-shadow: 0 0 6px rgba(255, 212, 0, .5); }
+.star:hover { color: #ffd400; }
+tr.wgroup.fav b { color: #ffd400; }
 .toast { display: flex; gap: 10px; align-items: center; background: var(--paper); border: 2px solid #000; border-left: 6px solid var(--lime);
   padding: 9px 13px; min-width: 300px; box-shadow: 4px 4px 0 #000; animation: in .2s ease-out; }
 .toast.LONG { border-left-color: var(--long); } .toast.SHORT { border-left-color: var(--short); }
@@ -472,6 +503,19 @@ table.mon td .btn.small { padding: 1px 6px; }
   </section>
 </main>
 
+<footer id="ftr">
+  <span class="tick" data-tick="BTC" title="Bitcoin (Hyperliquid perp)"></span>
+  <span class="tick" data-tick="xyz:GOLD" title="Gold (Hyperliquid xyz:GOLD)"></span>
+  <span class="tick" data-tick="xyz:SP500" title="S&amp;P 500 (Hyperliquid xyz:SP500)"></span>
+  <button class="fbtn" id="fFav" title="Your favorite traders and their open positions">★ Favorites</button>
+  <div class="spacer"></div>
+  <button class="fbtn" id="fColors" title="Colors of the pop-up alerts">🎨 Toast colors</button>
+  <button class="fbtn" id="fHist" title="Every alert that popped up">🔔 Toast history <span class="badge" id="fHistN" hidden>0</span></button>
+</footer>
+<div class="fpop" id="favPop"></div>
+<div class="fpop right" id="histPop"></div>
+<div class="fpop right" id="colorPop"></div>
+
 <div class="drawer" id="drawer">
   <div class="head"><div id="dAv"></div><div style="flex:1;min-width:0"><div class="name" id="dName"></div><div class="addr" id="dAddr"></div></div>
     <button class="btn small" id="dEdit">✎ Edit</button>
@@ -574,7 +618,7 @@ function renderProfile(addr, d) {
   const curve = d && d.monthCurve, day = d ? d.pnlDay : null, month = d ? d.pnlMonth : null;
   const stat = (lbl, v, sign) => `<div><span>${lbl}</span><b class="${sign ? cls(v) : ""}">${d || lbl === "Account" ? money(v, sign) : "…"}</b></div>`;
   $("#pcard").innerHTML = `
-    <div class="pc-top">${avatar(w, 52)}<div style="min-width:0"><div class="nm${nameCls(w)}" style="${nameSty(w)}">${esc(w.label)}</div>
+    <div class="pc-top">${avatar(w, 52)}<div style="min-width:0"><div style="display:flex;align-items:center;gap:6px">${w.untracked ? "" : starBtn(w)}<div class="nm${nameCls(w)}" style="${nameSty(w)}">${esc(w.label)}</div></div>
       <div class="addr" data-copy="${addr}" title="Copy the full address">${short(addr)}</div></div></div>
     <div class="pc-stats">${stat("Account", w.value)}${stat("PnL today", day, 1)}${stat("PnL 30 days", month, 1)}</div>
     <div class="pc-chart"><span class="pc-tip" id="pcTip" hidden></span>${d ? spark(curve, 300, 92) : '<div class="dim" style="padding:26px 0;text-align:center">Loading…</div>'}
@@ -693,6 +737,8 @@ function whenCell(p) {
     : `<span class="dim" title="Opened before ${esc(full)} (older than the trades Hyperliquid shows)">before ${fmtWhen(p.opened)}</span>`;
 }
 let chartUrl = "";
+// the favorite star (☆ / ★) next to a wallet's name
+const starBtn = w => `<button type="button" class="star${w.fav ? " on" : ""}" data-fav="${w.address}" title="${w.fav ? "Remove from favorites" : "Add to favorites"}">${w.fav ? "★" : "☆"}</button>`;
 function openTrade(o) {
   const q = new URLSearchParams(); Object.entries(o).forEach(([k, v]) => { if (v != null && v !== "") q.set(k, v); });
   chartUrl = "/chart?" + q;
@@ -729,11 +775,12 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => showTab(b
 async function refresh() {
   try { S = await api("/api/state"); } catch (e) { $("#status").innerHTML = '<span class="neg">Server not reachable</span>'; return; }
   if (tab === "live") await loadMids();   // current prices for the Live Trades PnL
-  if (tab === "monitor") await loadMarkets();   // every Hyperliquid coin (refreshed every 15 s)
+  await loadMarkets();   // every Hyperliquid coin (refreshed every 15 s): Monitor and the footer prices
+  renderFooter();
   const evs = S.events;
   if (lastEventId !== null) {
     const fresh = evs.filter(e => e.id > lastEventId);
-    fresh.forEach(e => { const w = W(e.addr); if (!w?.muted) { toast(`${labelOf(e)}: ${e.kind} ${e.side} ${e.coin}`, detail(e), e.side, w); beep(e.side); } });
+    fresh.forEach(e => { const w = W(e.addr); if (!w?.muted) { toast(`${labelOf(e)}: ${e.kind} ${e.side} ${e.coin}`, detail(e), e.side, w, toastCat(e)); beep(e.side); } });
     if (fresh.length && tab !== "live") { unseen += fresh.length; $("#liveBadge").textContent = unseen; $("#liveBadge").hidden = false; }
   }
   lastEventId = evs.length ? evs[evs.length-1].id : 0;
@@ -765,7 +812,7 @@ function renderWallets() {
   const rowHtml = w => {
     const big = Object.entries(w.positions).sort((a,b) => b[1].value - a[1].value)[0], last = latestPos(w);
     return `<tr>
-      <td><div class="who">${avatar(w, 26, true)}<span class="name${nameCls(w)}" data-open="${w.address}" title="${esc(w.label)}" style="max-width:140px;overflow:hidden;text-overflow:ellipsis;${nameSty(w)}">${esc(w.label)}</span>${w.error ? ' <span class="neg" title="'+esc(w.error)+'">⚠</span>' : ""}</div></td>
+      <td><div class="who" style="gap:6px">${starBtn(w)}${avatar(w, 26, true)}<span class="name${nameCls(w)}" data-open="${w.address}" title="${esc(w.label)}" style="max-width:140px;overflow:hidden;text-overflow:ellipsis;${nameSty(w)}">${esc(w.label)}</span>${w.error ? ' <span class="neg" title="'+esc(w.error)+'">⚠</span>' : ""}</div></td>
       <td><span class="addr" data-copy="${w.address}" title="Copy">${short(w.address)}</span></td>
       <td class="num">${money(w.value)}</td>
       <td class="num ${cls(w.upnl)}">${money(w.upnl,1)}</td>
@@ -783,12 +830,13 @@ function renderWallets() {
   if (!rows.length) { $("#wBody").innerHTML = `<tr><td colspan="11" class="empty">${S.wallets.length ? "No wallets match." : "No wallets yet. Add one, or track traders from the Leaderboard tab."}</td></tr>`; return; }
   if (!$("#wGroup").checked) { $("#wBody").innerHTML = rows.map(rowHtml).join(""); return; }
   // sections by account size, biggest first; each header folds its rows away
-  $("#wBody").innerHTML = SIZE_GROUPS.map(g => {
-    const list = rows.filter(w => sizeGroup(w.value) === g.key);
+  // ★ Favorites first, then the size sections (a favorite shows only in Favorites)
+  $("#wBody").innerHTML = [{key: "fav", label: "★ Favorites"}, ...SIZE_GROUPS].map(g => {
+    const list = g.key === "fav" ? rows.filter(w => w.fav) : rows.filter(w => !w.fav && sizeGroup(w.value) === g.key);
     if (!list.length) return "";
     const shut = collapsedWGroups.has(g.key) && !q;
     const v = list.reduce((s, w) => s + (w.value || 0), 0), u = list.reduce((s, w) => s + (w.upnl || 0), 0);
-    return `<tr class="wgroup${shut ? " shut" : ""}" data-wtoggle="${g.key}"><td colspan="11"><div class="wg-head">
+    return `<tr class="wgroup${shut ? " shut" : ""}${g.key === "fav" ? " fav" : ""}" data-wtoggle="${g.key}"><td colspan="11"><div class="wg-head">
         <span class="caret">${shut ? "▸" : "▾"}</span><b>${g.label}</b><span class="dim">${list.length} wallet${list.length === 1 ? "" : "s"}</span>
         <div class="spacer"></div><span class="dim">total</span> <span class="mono">${money(v)}</span>
         <span class="dim">open PnL</span> <span class="mono ${cls(u)}">${money(u, 1)}</span></div></td></tr>` + (shut ? "" : list.map(rowHtml).join(""));
@@ -814,8 +862,11 @@ $("#wBody").addEventListener("click", e => {
   saveSet("pd.wgroups", collapsedWGroups); renderWallets();
 });
 document.addEventListener("click", async e => {
-  const t = e.target.closest("[data-open],[data-copy],[data-mute],[data-edit],[data-remove],[data-track],[data-coingo],[data-coinpick],[data-trade],[data-ev],[data-heat],[data-tail]"); if (!t) return;
+  const t = e.target.closest("[data-open],[data-copy],[data-mute],[data-edit],[data-remove],[data-track],[data-coingo],[data-coinpick],[data-trade],[data-ev],[data-heat],[data-tail],[data-fav]"); if (!t) return;
   const d = t.dataset;
+  if (d.fav) { const w = W(d.fav); if (w) { await api("/api/wallets/fav", {address: d.fav, fav: !w.fav}); await refresh();
+    if (pfAddr === d.fav && $("#pcard").classList.contains("show")) renderProfile(d.fav, (pfCache[d.fav] || {}).data); } return; }
+  if (t.closest(".fpop") && (d.ev || d.open || d.coingo)) pops.forEach(p => $("#" + p).classList.remove("open"));   // leaving a footer pop-up
   if (d.tail) { const ev = S.events.find(x => x.id === +d.tail); if (ev) tailTrade(ev); return; }
   if (d.heat) { heatWant = d.heat; return showTab("heat"); }
   if (d.trade) { const i = d.trade.indexOf("|"); return tradeFromPosition(d.trade.slice(0, i), d.trade.slice(i + 1)); }
@@ -1373,6 +1424,76 @@ $("#settingsBtn").onclick = () => modal(`<h3>Settings</h3>
     sound_long: $("#sSndL").value, sound_short: $("#sSndS").value, sound_volume: +$("#sVol").value}); closeModal(); refresh(); };
 });
 
+// ---------- toast colors (kept on this device) ----------
+const TC_DEFAULT = {buy: "#22c55e", sell: "#f43f5e", add: "#4d8bff", close: "#8a97ab"};
+const TC_LABEL = {buy: "Buys", sell: "Sells", add: "Adds", close: "Closes & cuts"};
+const TC_HINT = {buy: "long opened or flipped to long", sell: "short opened or flipped to short", add: "added to a position", close: "closed or cut"};
+let toastColors = {...TC_DEFAULT};
+try { Object.assign(toastColors, JSON.parse(localStorage.getItem("pd.toastColors") || "{}")); } catch {}
+const toastCat = e => e.kind === "ADDED" ? "add" : (e.kind === "CLOSED" || e.kind === "CUT") ? "close" : e.side === "LONG" ? "buy" : "sell";
+
+// ---------- footer: BTC / gold / S&P 500, favorites, toast colors and history ----------
+const TICK_NAME = {"BTC": "BTC", "xyz:GOLD": "GOLD", "xyz:SP500": "S&P 500"};
+let histSeen = 0; try { histSeen = +localStorage.getItem("pd.histSeen") || 0; } catch {}
+const pops = ["favPop", "histPop", "colorPop"];
+function togglePop(id) {
+  const open = !$("#" + id).classList.contains("open");
+  pops.forEach(p => $("#" + p).classList.toggle("open", open && p === id));
+  if (open) ({favPop: renderFavPop, histPop: renderHistPop, colorPop: renderColorPop})[id]();
+}
+function renderFooter() {
+  if (!S) return;
+  document.querySelectorAll("#ftr [data-tick]").forEach(el => { const m = mktMap[el.dataset.tick];
+    el.innerHTML = `<b>${TICK_NAME[el.dataset.tick]}</b> <span class="mono">${m ? px(m.px) : "…"}</span>` +
+      (m && m.chg != null ? ` <span class="${cls(m.chg)}">${m.chg > 0 ? "+" : ""}${m.chg.toFixed(2)}%</span>` : ""); });
+  const favs = S.wallets.filter(w => w.fav), n = favs.reduce((s, w) => s + Object.keys(w.positions).length, 0);
+  $("#fFav").innerHTML = favs.length ? `★ ${favs.length} favorite${favs.length > 1 ? "s" : ""} · ${n} open position${n === 1 ? "" : "s"}` : "★ Favorites";
+  const unseen = S.events.filter(e => e.id > histSeen && !(W(e.addr) || {}).muted).length;
+  $("#fHistN").textContent = unseen; $("#fHistN").hidden = !unseen;
+  if ($("#favPop").classList.contains("open")) renderFavPop();
+  if ($("#histPop").classList.contains("open")) renderHistPop();
+}
+function renderFavPop() {
+  const favs = S.wallets.filter(w => w.fav).sort((a, b) => Object.keys(b.positions).length - Object.keys(a.positions).length);
+  $("#favPop").innerHTML = `<h4>★ Favorite traders<span class="spacer"></span><button class="fbtn" data-closepop>✕</button></h4>` +
+    (favs.map(w => { const pos = Object.entries(w.positions).sort((a, b) => b[1].value - a[1].value), k = pos.length;
+      return `<div class="fav-item"><button class="star on" data-fav="${w.address}" title="Remove from favorites">★</button>${avatar(w, 26)}
+        <div class="grow"><span class="name${nameCls(w)}" style="${nameSty(w)}" data-open="${w.address}">${esc(w.label)}</span>
+          <div class="dim" style="font-size:11px">${k ? `${k} open position${k === 1 ? "" : "s"} · <span class="pos">${money(w.long)} long</span> · <span class="neg">${money(w.short)} short</span>` : "no open positions"}</div></div>
+        ${k ? `<span>${coinLink(pos[0][0], 14)} <span class="pill ${pos[0][1].side}">${pos[0][1].side[0]}</span></span>` : ""}</div>`; }).join("") ||
+     `<p class="hint">No favorites yet. Click the ☆ next to a wallet's name on the Wallets tab, or on its profile card.</p>`);
+}
+function renderHistPop() {
+  const evs = S.events.filter(e => !(W(e.addr) || {}).muted).slice().reverse().slice(0, 150);
+  $("#histPop").innerHTML = `<h4>🔔 Toast history<span class="spacer"></span><span class="dim" style="font:500 10px var(--mono)">${evs.length} alerts</span><button class="fbtn" data-closepop>✕</button></h4>` +
+    (evs.map(e => { const w = W(e.addr) || {address: e.addr, label: e.label}, c = toastColors[toastCat(e)];
+      return `<div class="hist-item" data-ev="${e.id}" title="See this trade" style="border-left-color:${c};background:color-mix(in srgb, ${c} 10%, var(--soft))">${avatar(w, 26)}
+        <div style="min-width:0"><b>${esc(labelOf(e))}: ${e.kind} ${e.side} ${esc(e.coin)}</b><span class="dim">${esc(detail(e))}</span></div><span class="when">${ago(e.t, S.now)} ago</span></div>`; }).join("") ||
+     `<p class="hint">No alerts yet.</p>`);
+  histSeen = S.events.length ? S.events[S.events.length - 1].id : 0;
+  try { localStorage.setItem("pd.histSeen", histSeen); } catch {}
+  $("#fHistN").hidden = true;
+}
+function renderColorPop() {
+  const sample = {buy: "OPENED LONG", sell: "OPENED SHORT", add: "ADDED LONG", close: "CLOSED SHORT"};
+  $("#colorPop").innerHTML = `<h4>🎨 Toast colors<span class="spacer"></span><button class="fbtn" data-closepop>✕</button></h4>` +
+    Object.keys(TC_DEFAULT).map(k => `<div class="tc-row"><span>${TC_LABEL[k]}<br><span class="dim" style="font-weight:500;font-size:10px">${TC_HINT[k]}</span></span>
+      <input type="color" data-tc="${k}" value="${toastColors[k]}"><span class="tc-prev" id="tcp-${k}" style="border-left-color:${toastColors[k]};background:color-mix(in srgb, ${toastColors[k]} 14%, var(--paper))">Trader: ${sample[k]} BTC</span></div>`).join("") +
+    `<div class="row-end" style="margin-top:10px"><button class="fbtn" id="tcTest">Show test toasts</button><button class="fbtn" id="tcReset">Reset</button></div>`;
+  document.querySelectorAll("[data-tc]").forEach(inp => inp.oninput = () => {
+    toastColors[inp.dataset.tc] = inp.value; try { localStorage.setItem("pd.toastColors", JSON.stringify(toastColors)); } catch {}
+    const p = $("#tcp-" + inp.dataset.tc); p.style.borderLeftColor = inp.value; p.style.background = `color-mix(in srgb, ${inp.value} 14%, var(--paper))`; });
+  $("#tcReset").onclick = () => { toastColors = {...TC_DEFAULT}; try { localStorage.removeItem("pd.toastColors"); } catch {} renderColorPop(); };
+  $("#tcTest").onclick = () => Object.keys(sample).forEach((k, i) => setTimeout(() => toast(`Test: ${sample[k]} BTC`, TC_LABEL[k], "", null, k), i * 250));
+}
+$("#fFav").onclick = () => togglePop("favPop");
+$("#fHist").onclick = () => togglePop("histPop");
+$("#fColors").onclick = () => togglePop("colorPop");
+document.querySelectorAll("#ftr [data-tick]").forEach(el => el.onclick = () => { mCoin = el.dataset.tick; showTab("monitor"); });
+document.addEventListener("mousedown", e => {   // a click outside a footer pop-up closes it
+  if (!e.target.closest(".fpop, #ftr")) pops.forEach(p => $("#" + p).classList.remove("open")); });
+document.addEventListener("click", e => { if (e.target.closest("[data-closepop]")) pops.forEach(p => $("#" + p).classList.remove("open")); });
+
 // ---------- theme (the same themes as tahj-desktop, from its themes.js) ----------
 const hasThemes = typeof THEMES !== "undefined";
 function themeChanged() {
@@ -1405,8 +1526,9 @@ themeChanged();
 function modal(html, after) { $("#modalBox").onpaste = null; $("#modalBox").innerHTML = html; $("#modal").classList.add("open"); after && after(); }
 function closeModal() { $("#modal").classList.remove("open"); }
 $("#modal").addEventListener("click", e => { if (e.target.id === "modal" || e.target.hasAttribute("data-close")) closeModal(); });
-function toast(title, body, side, w) {
+function toast(title, body, side, w, cat) {
   const el = document.createElement("div"); el.className = "toast " + (side || "");
+  if (cat && toastColors[cat]) { el.style.borderLeftColor = toastColors[cat]; el.style.background = `color-mix(in srgb, ${toastColors[cat]} 14%, var(--paper))`; }
   el.innerHTML = (w ? avatar(w, 34) : "") + `<div><b>${esc(title)}</b><span class="dim">${esc(body || "")}</span></div>`;
   $("#toasts").appendChild(el); setTimeout(() => el.remove(), 8000);
 }
@@ -1441,7 +1563,8 @@ function beep(side) {   // the alert sound for a long or short, from Settings
   const s = (S && S.settings) || {};
   playSound(side === "SHORT" ? s.sound_short || "beep" : s.sound_long || "beep", s.sound_volume ?? .6, side);
 }
-const setHdr = () => document.documentElement.style.setProperty("--hdr", $("#hdr").offsetHeight + "px");
+const setHdr = () => { document.documentElement.style.setProperty("--hdr", $("#hdr").offsetHeight + "px");
+  document.documentElement.style.setProperty("--ftr", $("#ftr").offsetHeight + "px"); };
 addEventListener("resize", setHdr); setHdr();
 
 // ---------- desktop app window (title bar buttons, drag, full screen) ----------

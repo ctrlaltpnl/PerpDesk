@@ -35,6 +35,7 @@ LB_FILE = DATA / "leaderboard.json"
 AVATARS = DATA / "avatars"     # profile pictures: <address>.png/.jpg/.gif/.webp
 AVATARS.mkdir(exist_ok=True)
 NAMESTYLE_FILE = DATA / "name-styles.json"   # per-wallet name color / rainbow effect
+FAVORITES_FILE = DATA / "favorites.json"     # starred wallets
 NAME_COLOR_RE = re.compile(r"#[0-9a-fA-F]{6}|var\(--(lime|pink|violet|long|short|warn|ink)\)")
 COINS = DATA / "coins"         # cached coin logos from Hyperliquid
 COINS.mkdir(exist_ok=True)
@@ -58,6 +59,7 @@ status = {"lastPoll": 0, "polling": False, "error": ""}
 lb_cache = {"rows": None, "fetched": 0, "loading": False, "error": ""}
 lb_last = []        # addresses from the latest Leaderboard search (for the Heatmap tab)
 name_styles = {}    # addr -> {"color": "#ff4d4d" or "var(--lime)", "effect": "rainbow"}
+favorites = set()   # starred wallet addresses
 
 
 # ---------- files ----------
@@ -820,7 +822,7 @@ def state_payload():
                        "short": sum(p["value"] for p in pos.values() if p["side"] == "SHORT"),
                        "lastActive": s.get("lastActive"), "updated": s.get("updated"), "error": s.get("error", ""),
                        "muted": a in muted, "avatar": avatar_url(a),
-                       "nameColor": name_styles.get(a, {}).get("color"), "nameEffect": name_styles.get(a, {}).get("effect"),
+                       "fav": a in favorites, "nameColor": name_styles.get(a, {}).get("color"), "nameEffect": name_styles.get(a, {}).get("effect"),
                        "style": {k: v for k, v in styles[a].items() if k != "heat"} if a in styles else None})
         cfg = load_config()
         return {"wallets": ws, "events": events[-300:], "status": dict(status),
@@ -1025,6 +1027,13 @@ class Handler(BaseHTTPRequestHandler):
                 if raw:
                     (AVATARS / f"{addr}.{ext}").write_bytes(raw)
                 return self.send(200, {"ok": True})
+            if path == "/api/wallets/fav":
+                addr = (b.get("address") or "").lower()
+                if addr not in wallets:
+                    return self.send(404, {"error": "Unknown wallet."})
+                (favorites.add if b.get("fav") else favorites.discard)(addr)
+                FAVORITES_FILE.write_text(json.dumps(sorted(favorites)), encoding="utf-8")
+                return self.send(200, {"ok": True})
             if path == "/api/wallets/namestyle":
                 addr = (b.get("address") or "").lower()
                 if addr not in wallets:
@@ -1109,6 +1118,7 @@ def main():
     threading.Thread(target=poller, daemon=True).start()
     threading.Thread(target=load_leaderboard, daemon=True).start()
     name_styles.update(read_json(NAMESTYLE_FILE, {}))
+    favorites.update(read_json(FAVORITES_FILE, []))
     styles.update(read_json(STYLES_FILE, {}))
     for st in styles.values():      # same "too early to tell" rule for results saved before it existed
         if st.get("style") and not st.get("trips") and (st.get("holdMin") or 0) < 1440:
