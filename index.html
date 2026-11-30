@@ -229,6 +229,14 @@ tr.wgroup:hover td { background: color-mix(in srgb, var(--lime) 10%, var(--soft)
 .wg-head { display: flex; align-items: center; gap: 8px; padding: 7px 12px; font: 500 11px var(--mono); }
 .wg-head b { font: 800 12px var(--display); letter-spacing: .5px; color: var(--lime); text-transform: uppercase; }
 .wg-head .mono { font-weight: 700; font-size: 12px; }
+.cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin-top: 5px; }
+.cal-h { text-align: center; color: var(--grey); font: 600 9px var(--mono); }
+.cal-d { height: 22px; border: 1px solid #000; position: relative; background: var(--soft); }
+.cal-d i { position: absolute; top: 1px; left: 3px; font: 600 8px var(--mono); font-style: normal; color: var(--ink); opacity: .75; }
+.cal-d.none { opacity: .35; }
+.cal-d:hover { outline: 2px solid var(--pink); z-index: 1; }
+.cal-sum { display: flex; justify-content: space-between; margin-top: 5px; color: var(--grey); font: 500 10px var(--mono); }
+.cal-sum b { font-weight: 700; }
 .mgroup { margin-bottom: 16px; }
 .mgroup .grid { align-items: start; }   /* a folded card stays short instead of matching its neighbour */
 .mg-head { display: flex; align-items: center; gap: 10px; padding: 7px 12px; margin-bottom: 10px; cursor: pointer; user-select: none;
@@ -571,6 +579,7 @@ function renderProfile(addr, d) {
     <div class="pc-stats">${stat("Account", w.value)}${stat("PnL today", day, 1)}${stat("PnL 30 days", month, 1)}</div>
     <div class="pc-chart"><span class="pc-tip" id="pcTip" hidden></span>${d ? spark(curve, 300, 92) : '<div class="dim" style="padding:26px 0;text-align:center">Loading…</div>'}
       <div class="lbl"><span>${curve && curve.length ? new Date(curve[0][0] * 1000).toLocaleDateString(undefined, {month: "short", day: "numeric"}) : ""}</span><span>30-day PnL</span><span>Now</span></div></div>
+    ${d ? pnlCalendar(d) : ""}
     ${heatStrip(addr)}
     ${w.untracked ? `<div class="who" style="justify-content:space-between;margin:-2px 0 8px">${w.style ? styleBadge(w.style) : '<span class="dim">From the Leaderboard</span>'}
       <span><button class="btn small primary" data-track="${addr}" data-name="${esc(lbMap[addr] && lbMap[addr].name || "")}">+ Track</button>
@@ -591,6 +600,43 @@ function renderProfile(addr, d) {
     $("#pcTip").innerHTML = `${new Date(curve[i][0] * 1000).toLocaleDateString(undefined, {month: "short", day: "numeric"})} · <span class="${cls(curve[i][1])}">${money(curve[i][1], 1)}</span>`;
   };
   if (svg) svg.onmouseleave = () => { svg.querySelector(".cur").setAttribute("visibility", "hidden"); svg.querySelector(".dot").setAttribute("visibility", "hidden"); $("#pcTip").hidden = true; };
+}
+// PnL calendar: each of the last 30 days (your time). Hyperliquid gives a running PnL total (every ~2.6 h for the
+// last week, ~16 h before that), so a day's PnL is the total at its end minus the total at its start.
+function pnlCalendar(d) {
+  const month = d.monthCurve || [], week = d.weekCurve || [];
+  if (month.length < 2) return "";
+  const at = (curve, t) => {               // running total at time t (straight line between readings)
+    if (t <= curve[0][0]) return curve[0][1];
+    for (let i = 1; i < curve.length; i++) if (curve[i][0] >= t) {
+      const [t0, v0] = curve[i - 1], [t1, v1] = curve[i]; return v0 + (v1 - v0) * (t - t0) / ((t1 - t0) || 1); }
+    return curve[curve.length - 1][1];
+  };
+  // join them: the finer week readings, lined up with the month total where the week starts
+  let curve = month;
+  if (week.length > 1) { const off = at(month, week[0][0]); curve = month.filter(p => p[0] < week[0][0]).concat(week.map(([t, v]) => [t, v + off])); }
+  const first = curve[0][0], last = curve[curve.length - 1][0];
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const days = [];
+  for (let i = 29; i >= 0; i--) {
+    const s = new Date(today); s.setDate(today.getDate() - i);
+    const e = new Date(s); e.setDate(s.getDate() + 1);
+    const t0 = s / 1000, t1 = Math.min(e / 1000, last);
+    days.push({date: s, v: t1 <= first ? null : at(curve, t1) - at(curve, Math.max(t0, first))});
+  }
+  const vals = days.filter(x => x.v != null), max = Math.max(1, ...vals.map(x => Math.abs(x.v)));
+  const green = vals.filter(x => x.v > 0).length, red = vals.filter(x => x.v < 0).length;
+  const best = vals.reduce((a, b) => b.v > (a ? a.v : -Infinity) ? b : a, null), worst = vals.reduce((a, b) => b.v < (a ? a.v : Infinity) ? b : a, null);
+  const fmtD = dt => dt.toLocaleDateString(undefined, {month: "short", day: "numeric"});
+  const lead = (days[0].date.getDay() + 6) % 7;             // blank squares before the first day (weeks start Monday)
+  const cell = x => { if (x.v == null) return `<div class="cal-d none" title="${fmtD(x.date)}: no data"><i>${x.date.getDate()}</i></div>`;
+    const p = Math.round(15 + 85 * Math.sqrt(Math.abs(x.v) / max));
+    return `<div class="cal-d" style="background:color-mix(in srgb, ${x.v >= 0 ? "var(--long)" : "var(--short)"} ${p}%, var(--soft))"
+      title="${x.date.toLocaleDateString(undefined, {weekday: "short", month: "short", day: "numeric"})}: ${money(x.v, 1)}"><i>${x.date.getDate()}</i></div>`; };
+  return `<div class="lbl" style="display:flex;justify-content:space-between;color:var(--muted);font-size:11px;margin-top:10px">
+      <span>PnL calendar · last 30 days</span><span><span class="pos">${green} up</span> · <span class="neg">${red} down</span></span></div>
+    <div class="cal">${["M", "T", "W", "T", "F", "S", "S"].map(x => `<span class="cal-h">${x}</span>`).join("")}${"<span></span>".repeat(lead)}${days.map(cell).join("")}</div>
+    ${best && worst ? `<div class="cal-sum"><span>Best <b class="pos">${money(best.v, 1)}</b> ${fmtD(best.date)}</span><span>Worst <b class="neg">${money(worst.v, 1)}</b> ${fmtD(worst.date)}</span></div>` : ""}`;
 }
 function heatStrip(addr) {   // 24 squares: how much they trade in each hour of the day (your time)
   const hc = heatCache[addr]; if (!hc) return "";

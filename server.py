@@ -783,6 +783,8 @@ def profile(addr):
     av = pts(day.get("accountValueHistory", []))
     out = {"address": addr, "pnlDay": pnl_day[-1][1] if pnl_day else None,
            "pnlMonth": pnl_month[-1][1] if pnl_month else None, "monthCurve": pnl_month,
+           # finer PnL history for the last 7 days (readings every ~2.6 h), for the PnL calendar
+           "weekCurve": pts((data.get("week") or {}).get("pnlHistory", [])),
            "accountValue": av[-1][1] if av else None, "volMonth": float(month.get("vlm") or 0)}
     # traders you don't track (e.g. from the Leaderboard): read their positions now
     if addr not in wallets:
