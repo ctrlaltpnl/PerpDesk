@@ -224,6 +224,11 @@ table.mon td, #tab-wallets td { font-size: 12px; }
 /* Monitor: groups of coins by type, foldable */
 .mchk { display: inline-flex; align-items: center; gap: 5px; font: 700 11px var(--mono); cursor: pointer; }
 .mchk input { accent-color: var(--lime); }
+tr.wgroup td { padding: 0; background: var(--soft); border-top: 2px solid #000; border-bottom: 2px solid #000; cursor: pointer; user-select: none; }
+tr.wgroup:hover td { background: color-mix(in srgb, var(--lime) 10%, var(--soft)); }
+.wg-head { display: flex; align-items: center; gap: 8px; padding: 7px 12px; font: 500 11px var(--mono); }
+.wg-head b { font: 800 12px var(--display); letter-spacing: .5px; color: var(--lime); text-transform: uppercase; }
+.wg-head .mono { font-weight: 700; font-size: 12px; }
 .mgroup { margin-bottom: 16px; }
 .mgroup .grid { align-items: start; }   /* a folded card stays short instead of matching its neighbour */
 .mg-head { display: flex; align-items: center; gap: 10px; padding: 7px 12px; margin-bottom: 10px; cursor: pointer; user-select: none;
@@ -355,6 +360,7 @@ table.mon td .btn.small { padding: 1px 6px; }
       <button class="btn primary" id="addBtn">+ Add wallet</button>
       <button class="btn" id="importBtn">Import</button>
       <button class="btn" id="exportBtn">Export</button>
+      <label class="dim mchk" title="Sections by account size: Whales $1M+, $500K–$1M, $100K–$500K, $25K–$100K, $15K–$25K, $100–$15K"><input type="checkbox" id="wGroup" checked> Group by size</label>
       <div class="spacer"></div>
       <span class="dim" id="wTotals"></span>
     </div>
@@ -710,7 +716,7 @@ function renderWallets() {
     .sort((a,b) => (wKey(b) ?? -1e18) - (wKey(a) ?? -1e18));
   const tv = S.wallets.reduce((s,w) => s + (w.value || 0), 0), tu = S.wallets.reduce((s,w) => s + (w.upnl || 0), 0);
   $("#wTotals").innerHTML = `Total ${money(tv)} · open PnL <span class="${cls(tu)}">${money(tu,1)}</span>`;
-  $("#wBody").innerHTML = rows.map(w => {
+  const rowHtml = w => {
     const big = Object.entries(w.positions).sort((a,b) => b[1].value - a[1].value)[0], last = latestPos(w);
     return `<tr>
       <td><div class="who">${avatar(w, 26, true)}<span class="name${nameCls(w)}" data-open="${w.address}" title="${esc(w.label)}" style="max-width:140px;overflow:hidden;text-overflow:ellipsis;${nameSty(w)}">${esc(w.label)}</span>${w.error ? ' <span class="neg" title="'+esc(w.error)+'">⚠</span>' : ""}</div></td>
@@ -727,8 +733,40 @@ function renderWallets() {
         <button class="btn small" data-mute="${w.address}" title="Alerts for this wallet">${w.muted ? "🔕" : "🔔"}</button>
         <button class="btn small" data-edit="${w.address}" title="Rename or change picture">✎</button>
         <button class="btn small" data-remove="${w.address}" title="Stop tracking">🗑</button>
-      </td></tr>`; }).join("") || `<tr><td colspan="11" class="empty">No wallets yet. Add one, or track traders from the Leaderboard tab.</td></tr>`;
+      </td></tr>`; };
+  if (!rows.length) { $("#wBody").innerHTML = `<tr><td colspan="11" class="empty">${S.wallets.length ? "No wallets match." : "No wallets yet. Add one, or track traders from the Leaderboard tab."}</td></tr>`; return; }
+  if (!$("#wGroup").checked) { $("#wBody").innerHTML = rows.map(rowHtml).join(""); return; }
+  // sections by account size, biggest first; each header folds its rows away
+  $("#wBody").innerHTML = SIZE_GROUPS.map(g => {
+    const list = rows.filter(w => sizeGroup(w.value) === g.key);
+    if (!list.length) return "";
+    const shut = collapsedWGroups.has(g.key) && !q;
+    const v = list.reduce((s, w) => s + (w.value || 0), 0), u = list.reduce((s, w) => s + (w.upnl || 0), 0);
+    return `<tr class="wgroup${shut ? " shut" : ""}" data-wtoggle="${g.key}"><td colspan="11"><div class="wg-head">
+        <span class="caret">${shut ? "▸" : "▾"}</span><b>${g.label}</b><span class="dim">${list.length} wallet${list.length === 1 ? "" : "s"}</span>
+        <div class="spacer"></div><span class="dim">total</span> <span class="mono">${money(v)}</span>
+        <span class="dim">open PnL</span> <span class="mono ${cls(u)}">${money(u, 1)}</span></div></td></tr>` + (shut ? "" : list.map(rowHtml).join(""));
+  }).join("");
 }
+// account size sections (the "Group by size" box turns them off)
+const SIZE_GROUPS = [
+  {key: "whale", label: "🐋 Whales · $1M+", min: 1e6},
+  {key: "500k", label: "$500K – $1M", min: 5e5},
+  {key: "100k", label: "$100K – $500K", min: 1e5},
+  {key: "25k", label: "$25K – $100K", min: 25e3},
+  {key: "15k", label: "$15K – $25K", min: 15e3},
+  {key: "100", label: "$100 – $15K", min: 100},
+  {key: "dust", label: "Under $100", min: -Infinity},
+];
+const sizeGroup = v => (SIZE_GROUPS.find(g => (v || 0) >= g.min) || SIZE_GROUPS[SIZE_GROUPS.length - 1]).key;
+let collapsedWGroups = (() => { try { return new Set(JSON.parse(localStorage.getItem("pd.wgroups") || "[]")); } catch { return new Set(); } })();
+try { $("#wGroup").checked = localStorage.getItem("pd.wgroup") !== "0"; } catch {}
+$("#wGroup").onchange = () => { try { localStorage.setItem("pd.wgroup", $("#wGroup").checked ? "1" : "0"); } catch {} renderWallets(); };
+$("#wBody").addEventListener("click", e => {
+  const h = e.target.closest("[data-wtoggle]"); if (!h) return;
+  const k = h.dataset.wtoggle; collapsedWGroups.has(k) ? collapsedWGroups.delete(k) : collapsedWGroups.add(k);
+  saveSet("pd.wgroups", collapsedWGroups); renderWallets();
+});
 document.addEventListener("click", async e => {
   const t = e.target.closest("[data-open],[data-copy],[data-mute],[data-edit],[data-remove],[data-track],[data-coingo],[data-coinpick],[data-trade],[data-ev],[data-heat],[data-tail]"); if (!t) return;
   const d = t.dataset;
