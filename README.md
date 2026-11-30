@@ -25,6 +25,7 @@ account or API key.
   hard-edged, retro look.
 - **Desktop app:** its own window with a custom title bar, tray icon, starts with Windows if you want, and remembers
   its size. Other devices on your [Tailscale](https://tailscale.com) network can open the same page.
+<img width="1232" height="1032" alt="image" src="https://github.com/user-attachments/assets/61ec3231-0e05-493d-90e4-590427cc5f80" />
 
 ## Run it
 
