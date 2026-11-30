@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trade · Perp Desk</title>
+<link rel="icon" href="/favicon.ico">
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;800;900&family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="/themes.js"></script>
+<style>
+/* The trade chart in the tahj-desktop look; colors follow the theme picked in Perp Desk. */
+:root {
+  --bg: #0c0d0c; --paper: #161816; --soft: #1f211e; --line: #2f322d; --grey: #959a91; --ink: #f1f3ec;
+  --lime: #d7f21e; --pink: #ff2d7a; --violet: #7b5cff; --on-accent: #0d0d0d;
+  --sans: "Chakra Petch", system-ui, sans-serif; --display: Orbitron, "Chakra Petch", sans-serif; --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  --long: #22c55e; --short: #f43f5e;
+  color-scheme: dark;
+}
+[data-theme-mode="light"] { --long: #15803d; --short: #be123c; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 500 13px/1.4 var(--sans); display: flex; flex-direction: column; }
+header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 9px 14px; border-bottom: 2px solid #000; background: var(--paper); }
+.coin { display: flex; align-items: center; gap: 9px; font: 800 17px var(--display); letter-spacing: .5px; }
+.coin img { width: 28px; height: 28px; border-radius: 50%; border: 2px solid #000; }
+.pill { padding: 1px 6px; font: 700 11px var(--mono); border: 1px solid currentColor; background: color-mix(in srgb, currentColor 14%, transparent); }
+.LONG { color: var(--long); } .SHORT { color: var(--short); }
+.who { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.who img, .who .av { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; border: 2px solid #000; }
+.meta { color: var(--grey); font: 500 12px var(--mono); }
+.meta b { color: var(--ink); font-weight: 700; }
+.spacer { flex: 1; }
+.ivs { display: flex; gap: 4px; }
+.ivs button { background: var(--soft); border: 2px solid #000; color: var(--grey); padding: 3px 8px; cursor: pointer; font: 700 11px var(--mono); }
+.ivs button:hover { color: var(--ink); }
+.ivs button.on { background: var(--lime); color: var(--on-accent); box-shadow: 2px 2px 0 #000; }
+a.btn { color: var(--ink); text-decoration: none; background: var(--soft); border: 2px solid #000; box-shadow: 3px 3px 0 #000; padding: 4px 10px; font: 700 12px var(--mono); }
+a.btn:hover { background: var(--pink); color: #fff; }
+#chart { flex: 1; min-height: 300px; position: relative; }
+#note { position: absolute; left: 16px; top: 10px; z-index: 3; color: var(--grey); font: 500 12px var(--mono); pointer-events: none; }
+#legend { padding: 6px 14px; color: var(--grey); font: 500 11px var(--mono); border-top: 2px solid #000; background: var(--paper); display: flex; gap: 18px; flex-wrap: wrap; }
+.sw { display: inline-block; width: 10px; height: 10px; margin-right: 5px; vertical-align: -1px; border: 1px solid #000; }
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-track { background: var(--paper); }
+::-webkit-scrollbar-thumb { background: var(--line); border: 2px solid var(--paper); }
+</style>
+</head>
+<body>
+<header>
+  <div class="coin" id="coin"></div>
+  <span class="pill" id="side"></span>
+  <div class="who" id="who"></div>
+  <div class="meta" id="meta"></div>
+  <div class="spacer"></div>
+  <div class="ivs" id="ivs"></div>
+  <a class="btn" id="tv" target="_blank" rel="noopener">TradingView ↗</a>
+  <a class="btn" id="hd" target="_blank" rel="noopener">HyperDash ↗</a>
+</header>
+<div id="chart"><div id="note">Loading candles…</div></div>
+<div id="legend">
+  <span><span class="sw" style="background:var(--lime)"></span>This trade</span>
+  <span><span class="sw" style="background:var(--long)"></span>Wallet bought</span>
+  <span><span class="sw" style="background:var(--short)"></span>Wallet sold</span>
+  <span>Dashed lines: entry price, liquidation price</span>
+  <span>Times are your local time</span>
+</div>
+<script>
+const P = new URLSearchParams(location.search);
+const coin = P.get("coin") || "BTC", t = +P.get("t") || Date.now() / 1000, addr = (P.get("addr") || "").toLowerCase();
+const side = P.get("side") || "", entry = +P.get("px") || null, liq = +P.get("liq") || null, label = P.get("label") || "";
+const kind = P.get("kind") || "OPENED", exact = P.get("exact") !== "0";
+const IV = {"1m": 60, "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400};
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money = x => { const s = x < 0 ? "-" : ""; x = Math.abs(x); return s + "$" + (x >= 1e6 ? (x/1e6).toFixed(2)+"M" : x >= 1e3 ? (x/1e3).toFixed(1)+"K" : x.toFixed(0)); };
+const TZ = -new Date().getTimezoneOffset() * 60;           // the chart library draws UTC; shift to local time
+const name = coin.replace(/^.*:/, "").replace(/^k(?=[A-Z])/, "");
+const when = new Date(t * 1000);
+
+document.title = `${coin} ${side} · ${label || "trade"} · Perp Desk`;
+const $ = s => document.querySelector(s);
+$("#coin").innerHTML = `<img src="/coin/${encodeURIComponent(coin)}.svg" onerror="this.remove()" alt="">${esc(coin)}`;
+$("#side").textContent = side; $("#side").className = "pill " + side; $("#side").hidden = !side;
+$("#meta").innerHTML = `${esc(kind.toLowerCase().replace(/^./, c => c.toUpperCase()))} ${exact ? "" : "before "}<b>${when.toLocaleString(undefined, {dateStyle: "medium", timeStyle: "medium"})}</b>` +
+  (entry ? ` at <b>${entry.toLocaleString(undefined, {maximumFractionDigits: 6})}</b>` : "");
+$("#tv").href = "https://www.tradingview.com/chart/?symbol=" + encodeURIComponent(coin.includes(":") ? name : `BINANCE:${/^k[A-Z]/.test(coin) ? "1000" + name : name}USDT.P`);
+$("#hd").href = "https://hyperdash.info/trader/" + addr; $("#hd").hidden = !addr;
+if (addr) fetch("/api/state").then(r => r.json()).then(s => { const w = s.wallets.find(x => x.address === addr);
+  $("#who").innerHTML = (w && w.avatar ? `<img src="${esc(w.avatar)}" alt="">` : "") + esc(w ? w.label : label); }).catch(() => { $("#who").textContent = label; });
+
+const span = Date.now() / 1000 - t;
+let iv = span < 4 * 3600 ? "1m" : span < 86400 ? "5m" : span < 4 * 86400 ? "15m" : span < 14 * 86400 ? "1h" : span < 60 * 86400 ? "4h" : "1d";
+$("#ivs").innerHTML = Object.keys(IV).map(k => `<button data-iv="${k}">${k}</button>`).join("");
+$("#ivs").onclick = e => { const b = e.target.closest("[data-iv]"); if (b) { iv = b.dataset.iv; load(); } };
+
+// chart colors come from the theme (themes.js sets the CSS variables)
+const C = () => { const s = getComputedStyle(document.documentElement), v = n => s.getPropertyValue(n).trim();
+  return { bg: v("--bg"), paper: v("--paper"), line: v("--line"), grey: v("--grey"), ink: v("--ink"), accent: v("--lime"), long: v("--long"), short: v("--short") }; };
+const chartTheme = c => ({
+  layout: { background: { type: "solid", color: c.bg }, textColor: c.grey, fontFamily: "JetBrains Mono, Consolas, monospace" },
+  grid: { vertLines: { color: c.paper }, horzLines: { color: c.paper } },
+  rightPriceScale: { borderColor: c.line }, timeScale: { borderColor: c.line },
+});
+const chart = LightweightCharts.createChart($("#chart"), Object.assign({
+  autoSize: true, crosshair: { mode: 0 },
+  timeScale: { borderColor: C().line, timeVisible: true, secondsVisible: false, rightOffset: 6 },
+}, chartTheme(C())));
+chart.applyOptions({ timeScale: { timeVisible: true, secondsVisible: false, rightOffset: 6 } });
+const candles = chart.addCandlestickSeries({ upColor: C().long, downColor: C().short, borderVisible: false, wickUpColor: C().long, wickDownColor: C().short });
+// a theme picked in Perp Desk (or another Perp Desk window) recolors this chart too
+addEventListener("storage", e => { if (e.key !== "desk-theme") return;
+  const c = C(); chart.applyOptions(chartTheme(c)); candles.applyOptions({ upColor: c.long, downColor: c.short, wickUpColor: c.long, wickDownColor: c.short }); load(); });
+const vol = chart.addHistogramSeries({ priceFormat: { type: "volume" }, priceScaleId: "", lastValueVisible: false, priceLineVisible: false });
+vol.priceScale().applyOptions({ scaleMargins: { top: 0.84, bottom: 0 } });
+let lines = [], fillsCache = null;
+
+async function load() {
+  document.querySelectorAll("#ivs button").forEach(b => b.classList.toggle("on", b.dataset.iv === iv));
+  const sec = IV[iv], now = Date.now() / 1000;
+  const before = Math.max(span * 0.5, sec * 60);
+  const start = Math.max(t - before, now - sec * 4900);   // Hyperliquid sends up to 5000 candles
+  $("#note").textContent = "Loading candles…";
+  const rows = await fetch(`/api/candles?coin=${encodeURIComponent(coin)}&interval=${iv}&start=${Math.floor(start * 1000)}&end=${Math.floor(now * 1000)}`).then(r => r.json()).catch(() => []);
+  if (!Array.isArray(rows) || !rows.length) { $("#note").textContent = "No candles from Hyperliquid for this coin."; return; }
+  const data = rows.map(c => ({ time: c.t / 1000 + TZ, open: +c.o, high: +c.h, low: +c.l, close: +c.c }));
+  const last = data[data.length - 1].close, prec = last >= 1000 ? 1 : last >= 10 ? 2 : last >= 1 ? 4 : last >= 0.01 ? 5 : 7;
+  candles.applyOptions({ priceFormat: { type: "price", precision: prec, minMove: Math.pow(10, -prec) } });
+  candles.setData(data);
+  vol.setData(rows.map(c => ({ time: c.t / 1000 + TZ, value: +c.v, color: (+c.c >= +c.o ? C().long : C().short) + "59" })));
+  lines.forEach(l => candles.removePriceLine(l)); lines = [];
+  if (entry) lines.push(candles.createPriceLine({ price: entry, color: C().accent, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "Entry" }));
+  if (liq) lines.push(candles.createPriceLine({ price: liq, color: C().short, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "Liq" }));
+
+  // markers: this wallet's fills on this coin since a bit before the trade, grouped per candle
+  if (addr && !fillsCache) fillsCache = await fetch(`/api/trade-fills?address=${addr}&coin=${encodeURIComponent(coin)}&start=${Math.floor((t - 3600) * 1000)}`).then(r => r.json()).catch(() => []);
+  const first = data[0].time, snap = x => Math.floor(x / sec) * sec + TZ;   // candle start in UTC, then shifted like the candles
+  const groups = {};
+  (Array.isArray(fillsCache) ? fillsCache : []).forEach(f => { const bt = snap(f.time / 1000); if (bt < first) return;
+    const k = bt + f.side; const g = groups[k] ||= { time: bt, side: f.side, usd: 0, dirs: new Set() };
+    g.usd += Math.abs(+f.sz * +f.px); g.dirs.add((f.dir || "").replace(/ (Long|Short)$/, "")); });
+  const marks = Object.values(groups).map(g => ({ time: g.time, position: g.side === "B" ? "belowBar" : "aboveBar",
+    color: g.side === "B" ? C().long : C().short, shape: g.side === "B" ? "arrowUp" : "arrowDown", text: [...g.dirs].join("/") + " " + money(g.usd) }));
+  const tt = snap(t), own = marks.find(m => m.time === tt && (side === "SHORT") === (m.position === "aboveBar"));
+  if (own) { own.color = C().accent; own.text = "This trade · " + own.text; }   // the wallet's own fill at the trade time
+  else if (tt >= first) marks.push({ time: tt, position: side === "SHORT" ? "aboveBar" : "belowBar", color: C().accent, shape: "circle", text: kind === "OPENED" || kind === "FLIPPED" ? "This trade" : kind.toLowerCase() });
+  marks.sort((a, b) => a.time - b.time);
+  candles.setMarkers(marks);
+
+  const from = Math.max(first, tt - Math.max(span * 0.25, sec * 40)), to = data[data.length - 1].time + sec * 3;
+  chart.timeScale().setVisibleRange({ from, to });
+  $("#note").textContent = tt < first ? `The trade is older than the ${iv} candles Hyperliquid can send. Pick a bigger interval.` : "";
+}
+load();
+// inside Perp Desk's chart panel: Esc closes the panel
+if (P.get("embed") === "1" && window.parent !== window)
+  addEventListener("keydown", e => { if (e.key === "Escape") window.parent.postMessage("close-chart", location.origin); });
+</script>
+</body>
+</html>

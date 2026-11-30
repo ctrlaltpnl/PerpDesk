@@ -1,0 +1,55 @@
+# Perp Desk
+
+A local Hyperliquid perps tracker for Windows: watch any wallets, get pinged when they open, close, add to, cut or
+flip positions, and dig into how they trade. It runs on your own PC, uses only Hyperliquid's public API and needs no
+account or API key.
+
+## What's in it
+
+- **Wallets:** account value, open PnL, long/short totals, biggest and latest opened position for every wallet you
+  watch. Rename wallets, give them a profile picture (upload one or pick from a Pinterest board) and a name color or
+  an animated rainbow name.
+- **Live Trades:** every open / close / add / cut / flip as it happens, with Windows notifications, an in-page alert
+  and optional Telegram pings. **Tail ?** works out the same trade with your own margin (size, liquidation, PnL now,
+  fees, what-if moves) and links to the coin on Jupiter Perps, Axiom and Ourbit. Nothing is ever traded for you.
+- **Monitor:** every open position grouped by coin, with coin logos, Longs / Shorts / Both, and sorting by size or
+  latest opened.
+- **Leaderboard:** search Hyperliquid's leaderboard by account size, starting money, PnL and **trading style**
+  (scalper, day, swing or position trader, worked out from each trader's real trades).
+- **Heatmap:** what time of day and week your traders usually trade, in your local time.
+- **See trade:** a candle chart of the coin centered on when a trade was made, with the wallet's fills marked.
+- **Profile card:** hover any picture for PnL today, a 30-day PnL graph, open positions and trading hours.
+- **Themes:** 11 color themes (Crimson Terminal, Tokyo Night, Dracula, Nord, Gruvbox, Paper Light and more) with a
+  hard-edged, retro look.
+- **Desktop app:** its own window with a custom title bar, tray icon, starts with Windows if you want, and remembers
+  its size. Other devices on your [Tailscale](https://tailscale.com) network can open the same page.
+
+## Run it
+
+Needs Windows 10/11 and Python 3.10+ (nothing to `pip install`).
+
+```powershell
+python -X utf8 server.py
+```
+
+Then open http://localhost:8787. Or build the desktop app (downloads Microsoft's WebView2 SDK the first time):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File build.ps1
+```
+
+and run `Perp Desk.exe`, which starts the tracker for you.
+
+## Settings and your data
+
+- Your wallet list (`wallets.txt`, one `address name` per line) and settings (`config.json`) are kept **outside**
+  this folder, in `../perp-pings/`, so they never end up in git. Set `PERP_DESK_CONFIG_DIR` to keep them elsewhere.
+- `config.json` options: `poll_seconds`, `min_position_usd`, `min_change_pct`, `toast`, `telegram_bot_token`,
+  `telegram_chat_id`, and `pinterest_board` (`"username/board-name"`, for the profile picture catalog).
+- Everything the app saves while running (trade history, pictures, caches) goes in `data/`, which git ignores.
+- Never commit your Telegram bot token.
+
+## Sharing to your phone
+
+With Tailscale on the PC, `tailscale serve --bg --https=8787 http://127.0.0.1:8787` makes the page reachable from
+your other Tailscale devices only (not the public internet). Remote devices can't shut the tracker down.

@@ -1,0 +1,1194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Perp Desk</title>
+<link rel="icon" href="/favicon.ico">
+<link rel="apple-touch-icon" href="/icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Perp Desk">
+<meta name="theme-color" content="#0b0f17">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;800;900&family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="/themes.js"></script>
+<style>
+/* Perp Desk in the tahj-desktop look: hard edges, black borders and offset shadows, colors from themes.js
+   (the same themes as tahj-desktop; pick one with the 🎨 button). --lime is the main accent, --pink the second. */
+:root {
+  --bg: #0c0d0c; --paper: #161816; --soft: #1f211e; --line: #2f322d; --grey: #959a91; --ink: #f1f3ec;
+  --lime: #d7f21e; --pink: #ff2d7a; --violet: #7b5cff; --on-accent: #0d0d0d;
+  --sans: "Chakra Petch", system-ui, sans-serif; --display: Orbitron, "Chakra Petch", sans-serif; --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  /* Perp Desk's own names, mapped onto the theme */
+  --panel: var(--paper); --panel2: var(--soft); --text: var(--ink); --muted: var(--grey); --accent: var(--lime); --accent2: var(--pink);
+  --long: #22c55e; --short: #f43f5e; --warn: #f59e0b;
+  --hover: color-mix(in srgb, var(--ink) 6%, transparent);
+  --rowline: color-mix(in srgb, var(--line) 70%, transparent);
+  color-scheme: dark;
+}
+[data-theme-mode="light"] { --long: #15803d; --short: #be123c; --warn: #b45309; }
+* { box-sizing: border-box; }
+html, body { background: var(--bg); }
+body { margin: 0; color: var(--text); font: 500 13px/1.4 var(--sans); }
+button, input, select, textarea { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 3px solid var(--pink); outline-offset: 2px; }
+::selection { background: var(--lime); color: var(--on-accent); }
+
+/* scrollbars */
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: var(--paper); }
+::-webkit-scrollbar-thumb { background: var(--line); border: 2px solid var(--paper); }
+::-webkit-scrollbar-thumb:hover { background: var(--grey); }
+::-webkit-scrollbar-thumb:active { background: var(--lime); }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+.card::-webkit-scrollbar { height: 10px; }
+
+/* header (the title bar in the desktop app) */
+header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 9px 16px;
+  background: var(--paper); border-bottom: 2px solid #000; }
+.brand { font: 800 15px var(--display); letter-spacing: .6px; display: flex; align-items: center; gap: 10px; white-space: nowrap; color: var(--ink); }
+.brand .logo { width: 28px; height: 28px; image-rendering: pixelated; border: 2px solid #000; box-shadow: 2px 2px 0 #000; background: #000; }
+nav { display: flex; gap: 6px; }
+nav button { background: none; border: 2px solid transparent; padding: 5px 10px; color: var(--grey); cursor: pointer; font: 700 12px var(--mono); white-space: nowrap; }
+nav button:hover { color: var(--ink); background: var(--soft); }
+nav button.on { background: var(--lime); color: var(--on-accent); border-color: #000; box-shadow: 3px 3px 0 #000; }
+nav button .badge { margin-left: 6px; background: var(--pink); color: #fff; padding: 0 5px; font: 700 10px var(--mono); border: 1px solid #000; }
+.spacer { flex: 1; }
+.status { color: var(--grey); font: 500 11px var(--mono); min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.status b { color: var(--ink); font-weight: 700; }
+.icon-btn { background: var(--soft); border: 2px solid #000; box-shadow: 3px 3px 0 #000; padding: 4px 9px; cursor: pointer; white-space: nowrap; font: 700 12px var(--mono); }
+.icon-btn:hover { background: var(--pink); color: #fff; }
+.icon-btn.on { background: var(--lime); color: var(--on-accent); }
+
+.winbtns { display: none; align-items: center; gap: 6px; margin-left: 4px; }
+.winbtns button { display: grid; place-items: center; width: 26px; height: 24px; padding: 0; background: var(--paper); color: var(--ink); border: 2px solid #000; cursor: default;
+  font-family: "Segoe Fluent Icons", "Segoe MDL2 Assets"; font-size: 9px; }
+.winbtns button:hover { background: #000; color: var(--lime); }
+.winbtns button.close:hover { background: var(--pink); color: #fff; }
+.winbtns .g-res, body.maxed .winbtns .g-max { display: none; }
+body.maxed .winbtns .g-res { display: inline; }
+body.app { height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+body.app header { padding-right: 10px; user-select: none; flex: none; }
+body.app .winbtns { display: flex; }
+.rz { position: fixed; z-index: 9999; }
+.rz-t, .rz-b { left: 10px; right: 10px; height: 4px; cursor: ns-resize; } .rz-t { top: 0; } .rz-b { bottom: 0; }
+.rz-l, .rz-r { top: 10px; bottom: 10px; width: 4px; cursor: ew-resize; } .rz-l { left: 0; } .rz-r { right: 0; }
+.rz-tl, .rz-tr, .rz-bl, .rz-br { width: 10px; height: 10px; }
+.rz-tl { top: 0; left: 0; cursor: nwse-resize; } .rz-br { bottom: 0; right: 0; cursor: nwse-resize; }
+.rz-tr { top: 0; right: 0; cursor: nesw-resize; } .rz-bl { bottom: 0; left: 0; cursor: nesw-resize; }
+body.maxed .rz { display: none; }
+body.app main { flex: 1; overflow: auto; }
+
+main { padding: 16px 18px 40px; }
+.toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+.toolbar input, .toolbar select, .field { background: var(--bg); border: 2px solid var(--line); padding: 6px 9px; outline: none; font: 500 12px var(--mono); color: var(--ink); border-radius: 0; }
+.toolbar input:focus, .toolbar select:focus, .field:focus { border-color: var(--lime); }
+select option, select optgroup { background: var(--paper); color: var(--ink); }
+.btn { background: var(--soft); border: 2px solid #000; box-shadow: 3px 3px 0 #000; padding: 6px 12px; cursor: pointer; font: 700 12px var(--mono); color: var(--ink); text-decoration: none; display: inline-block; white-space: nowrap; }
+.btn:hover { background: var(--pink); color: #fff; }
+.btn:active, .icon-btn:active, nav button.on:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 #000; }
+.btn.primary { background: var(--lime); color: var(--on-accent); }
+.btn.primary:hover { background: var(--pink); color: #fff; }
+.btn.small { padding: 2px 8px; font-size: 11px; box-shadow: 2px 2px 0 #000; }
+.card { background: var(--paper); border: 2px solid #000; box-shadow: 4px 4px 0 #000; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; color: var(--grey); font: 700 10px var(--mono); text-transform: uppercase; letter-spacing: .5px; padding: 9px 12px;
+  border-bottom: 2px solid #000; background: var(--soft); cursor: default; white-space: nowrap; }
+th.sort { cursor: pointer; }
+th.sort:hover { color: var(--lime); }
+td { padding: 8px 12px; border-bottom: 1px solid var(--rowline); white-space: nowrap; }
+tr:hover td { background: var(--hover); }
+table.mon th, table.mon td { padding: 7px 4px; font-size: 12px; }
+table.mon th { font-size: 10px; }
+table.mon th:first-child, table.mon td:first-child { padding-left: 12px; }
+table.mon th:last-child, table.mon td:last-child { padding-right: 12px; }
+table.mon .name { max-width: 78px; overflow: hidden; text-overflow: ellipsis; }
+#tab-wallets th, #tab-wallets td { padding-left: 5px; padding-right: 5px; }
+#tab-wallets .num, table.mon .num, #tab-wallets .addr { font-size: 11px; letter-spacing: -.2px; }
+table.mon td, #tab-wallets td { font-size: 12px; }
+#tab-wallets th:first-child, #tab-wallets td:first-child { padding-left: 12px; }
+
+/* heatmap */
+.heat-card { padding: 4px 16px 18px; overflow: visible; }
+.heat-card h4, .drawer h4 { margin: 16px 0 8px; color: var(--lime); font: 800 11px var(--display); letter-spacing: 1px; text-transform: uppercase; }
+.heat-sum { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+.heat-sum > div { background: var(--soft); border: 2px solid #000; box-shadow: 3px 3px 0 #000; padding: 7px 11px; }
+.heat-sum span { display: block; color: var(--grey); font: 500 10px var(--mono); text-transform: uppercase; letter-spacing: .4px; }
+.hbars { display: grid; grid-template-columns: repeat(24, 1fr); gap: 3px; align-items: end; height: 120px; }
+.hbars div { background: color-mix(in srgb, var(--lime) 35%, var(--soft)); min-height: 2px; border: 1px solid #000; border-bottom: 0; }
+.hbars div.top { background: var(--lime); }
+.hbars div:hover { background: var(--pink); }
+.hbar-lbl, .hgrid-lbl { display: grid; grid-template-columns: repeat(24, 1fr); gap: 3px; color: var(--grey); font: 500 10px var(--mono); margin-top: 4px; }
+.hgrid { display: grid; grid-template-columns: 38px repeat(24, 1fr); gap: 3px; }
+.hgrid .d { color: var(--grey); font: 700 11px var(--mono); display: flex; align-items: center; }
+.hgrid .c { aspect-ratio: 1.6; background: var(--soft); border: 1px solid #000; }
+.hgrid .c:hover { outline: 2px solid var(--pink); }
+.hgrid .h { color: var(--grey); font: 500 10px var(--mono); text-align: center; }
+.mini-heat { display: grid; grid-template-columns: repeat(24, 4px); gap: 1px; cursor: pointer; padding: 2px; background: #000; }
+.mini-heat:hover { outline: 2px solid var(--pink); }
+.mini-heat i { display: block; height: 14px; }
+.pc-heat { display: grid; grid-template-columns: repeat(24, 1fr); gap: 2px; margin-top: 4px; padding: 2px; background: #000; }
+.pc-heat div { height: 12px; background: var(--soft); }
+
+/* profile card */
+.pcard { position: fixed; z-index: 45; width: 330px; display: none; background: var(--paper); border: 2px solid #000;
+  padding: 14px; box-shadow: 6px 6px 0 #000; animation: in .12s ease-out; }
+.pcard.show { display: block; }
+.pc-top { display: flex; gap: 12px; align-items: center; }
+.pc-top .nm { font: 800 14px var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pc-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0 8px; }
+.pc-stats > div { background: var(--soft); border: 2px solid #000; padding: 6px 8px; }
+.pc-stats span { display: block; color: var(--grey); font: 500 10px var(--mono); text-transform: uppercase; }
+.pc-stats b { font: 700 13px var(--mono); }
+.pc-chart { position: relative; }
+.pc-chart .lbl { display: flex; justify-content: space-between; color: var(--grey); font: 500 10px var(--mono); margin-top: 2px; }
+.pc-tip { position: absolute; top: 0; right: 0; font: 500 11px var(--mono); color: var(--ink); background: var(--bg); padding: 1px 6px; border: 1px solid #000; }
+.pc-foot { margin-top: 10px; padding-top: 9px; border-top: 2px solid #000; }
+.pc-pos { display: grid; grid-template-columns: auto 1fr auto auto; gap: 5px 8px; align-items: center; margin-top: 7px; font-size: 12px; }
+
+/* chart panel: a tahj-desktop style window */
+.chartpanel { position: fixed; top: calc(var(--hdr, 0px) + 10px); left: 18px; right: 18px; bottom: 14px; z-index: 25; display: none; flex-direction: column;
+  background: var(--paper); border: 2px solid #000; overflow: hidden; box-shadow: 7px 7px 0 rgba(0,0,0,.75); }
+.chartpanel.open { display: flex; }
+.cp-head { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-bottom: 2px solid #000; color: var(--on-accent);
+  background: var(--lime) repeating-linear-gradient(0deg, rgba(0,0,0,.28) 0 1px, transparent 1px 4px); }
+.cp-head b { padding: 2px 10px; background: var(--paper); color: var(--ink); font: 700 12px var(--mono); }
+.chartpanel iframe { flex: 1; border: 0; width: 100%; background: var(--bg); }
+@media (max-width: 760px) { .chartpanel { left: 0; right: 0; bottom: 0; top: var(--hdr, 0px); } }
+.pill.click { cursor: pointer; }
+.pill.click:hover { outline: 1px solid currentColor; }
+
+/* picture catalog */
+.catalog { display: grid; grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: 8px; max-height: 236px; overflow-y: auto;
+  margin-top: 8px; padding: 4px 6px 4px 2px; }
+.catalog img { width: 54px; height: 54px; border-radius: 50%; object-fit: cover; cursor: pointer; background: var(--soft); border: 2px solid #000; }
+.catalog img:hover { outline: 2px solid var(--pink); }
+.catalog img.on { outline: 3px solid var(--lime); outline-offset: 2px; }
+.cat-head { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+.cat-head b { font: 800 12px var(--display); color: var(--lime); }
+.cat-head .spacer { flex: 1; }
+.linkish { background: none; border: 0; color: var(--lime); cursor: pointer; padding: 0; font: 700 11px var(--mono); }
+.linkish:hover { color: var(--pink); }
+
+.num { text-align: right; font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; }
+.pos { color: var(--long); } .neg { color: var(--short); } .dim { color: var(--grey); }
+.addr { color: var(--grey); font: 500 11px var(--mono); cursor: pointer; }
+.addr:hover { color: var(--lime); }
+.name { font-weight: 700; cursor: pointer; }
+.name:hover { color: var(--lime); text-decoration: underline; text-underline-offset: 3px; }
+.rainbow { background: linear-gradient(90deg, #ff3b3b, #ff9f1a, #ffe600, #3bff6e, #2de2e6, #4d7cff, #c04dff, #ff3b3b);
+  background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent !important;
+  -webkit-text-fill-color: transparent; animation: rainbow 3s linear infinite; }
+@keyframes rainbow { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .rainbow { animation: none; } }
+.ncolors { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ncolors .sw { width: 26px; height: 26px; padding: 0; border: 2px solid #000; cursor: pointer; box-shadow: 2px 2px 0 #000; }
+.ncolors .sw.on { outline: 3px solid var(--ink); outline-offset: 2px; }
+.ncolors .sw.def { background: var(--soft); color: var(--ink); font: 700 10px var(--mono); width: auto; padding: 0 7px; }
+.ncolors .sw.rb { width: auto; padding: 0 9px; font: 700 11px var(--mono); background: var(--soft); }
+.ncolors .sw.rb span { font-weight: 800; }
+.ncolors label.custom { display: inline-flex; align-items: center; gap: 5px; margin: 0; font: 700 10px var(--mono); color: var(--grey); cursor: pointer; }
+.ncolors input[type=color] { width: 28px; height: 26px; padding: 0; border: 2px solid #000; background: none; cursor: pointer; }
+.tail-src { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; padding: 10px 12px; background: var(--soft); border: 2px solid #000; }
+.tail-their { font-size: 12px; } .tail-their b.mono, .mono { font-family: var(--mono); }
+.tail-in { display: grid; grid-template-columns: 1fr 110px; gap: 4px 12px; margin-top: 4px; }
+.tail-in label:last-child { grid-column: 1 / -1; }
+.tail-in .chips { margin-top: 2px; }
+.tail-sum b small { font-size: 11px; font-weight: 600; }
+.tail-h { margin: 14px 0 6px; color: var(--lime); font: 800 11px var(--display); letter-spacing: 1px; text-transform: uppercase; }
+.tail-moves { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.tail-moves div { background: var(--soft); border: 2px solid #000; padding: 5px 8px; display: grid; grid-template-columns: 1fr auto; align-items: baseline; }
+.tail-moves span { grid-column: 1 / -1; color: var(--grey); font: 500 10px var(--mono); }
+.tail-moves b { font: 700 12px var(--mono); } .tail-moves i { font: 600 10px var(--mono); font-style: normal; }
+.tail-moves div.liqd { opacity: .75; }
+.tail-sites { align-items: center; flex-wrap: wrap; }
+.tail-sites > .dim { font: 700 11px var(--mono); margin-right: 2px; }
+.site-btn { display: inline-flex; align-items: center; gap: 7px; padding: 5px 10px 5px 6px; }
+.site-btn img { width: 20px; height: 20px; border: 1px solid #000; background: #fff; object-fit: contain; }
+.site-btn.off { opacity: .4; cursor: not-allowed; }
+.site-btn.off:hover { background: var(--soft); color: var(--ink); }
+.npreview { margin-top: 8px; padding: 8px 10px; background: var(--bg); border: 2px solid var(--line); font-weight: 700; }
+.who { display: flex; align-items: center; gap: 8px; }
+.av { border-radius: 50%; object-fit: cover; flex: none; display: inline-flex; align-items: center; justify-content: center;
+  font: 700 10px var(--mono); vertical-align: middle; letter-spacing: -.3px; border: 2px solid #000; }
+.av.edit { cursor: pointer; }
+.av.edit:hover { outline: 2px solid var(--lime); outline-offset: 1px; }
+.ci { border-radius: 50%; flex: none; vertical-align: middle; display: inline-flex; align-items: center; justify-content: center; }
+.ci.fb { background: var(--soft); color: var(--ink); font-weight: 700; border: 1px solid #000; }
+.coin { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; cursor: pointer; vertical-align: middle; }
+.coin:hover { color: var(--lime); }
+.pill { display: inline-block; padding: 1px 6px; font: 700 10px var(--mono); letter-spacing: .3px; border: 1px solid currentColor;
+  background: color-mix(in srgb, currentColor 14%, transparent); }
+.pill.LONG, .pill.OPENED-LONG, .pill.ADDED-LONG { color: var(--long); }
+.pill.SHORT, .pill.OPENED-SHORT, .pill.ADDED-SHORT { color: var(--short); }
+.pill.CLOSED-LONG, .pill.CLOSED-SHORT { color: var(--grey); }
+.pill.CUT-LONG, .pill.CUT-SHORT { color: var(--warn); }
+.pill.FLIPPED-LONG, .pill.FLIPPED-SHORT { color: var(--violet); }
+.chips { display: flex; gap: 6px; }
+.chip { background: var(--soft); border: 2px solid #000; padding: 3px 9px; cursor: pointer; color: var(--grey); font: 700 11px var(--mono); }
+.chip:hover { color: var(--ink); }
+.chip.on { color: var(--on-accent); background: var(--lime); box-shadow: 2px 2px 0 #000; }
+.coinbar { display: flex; gap: 8px; margin: 0 -18px 12px; padding: 0 18px 8px; overflow-x: auto; scroll-behavior: smooth; }
+.coinbar::-webkit-scrollbar { height: 8px; }
+.coin-chip { flex: none; display: inline-flex; align-items: center; gap: 7px; background: var(--soft); border: 2px solid #000; box-shadow: 3px 3px 0 #000;
+  padding: 4px 10px 4px 5px; cursor: pointer; font: 700 12px var(--mono); color: var(--ink); }
+.coin-chip:hover { background: var(--paper); outline: 2px solid var(--pink); }
+.coin-chip.on { background: var(--lime); color: var(--on-accent); }
+.coin-chip.on .dim { color: var(--on-accent); }
+.coin-chip.all { padding-left: 10px; }
+.coin-chip .dim { font-size: 10px; font-weight: 600; }
+.coin-chip .lean { width: 26px; height: 6px; background: var(--short); overflow: hidden; border: 1px solid #000; }
+.coin-chip .lean > div { height: 100%; background: var(--long); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(560px, 1fr)); gap: 14px; }
+table.mon td .btn.small { padding: 1px 6px; }
+.grid.single { grid-template-columns: 1fr; }
+.coin-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 2px solid #000; background: var(--soft); }
+.coin-head h3 { margin: 0; font: 800 14px var(--display); letter-spacing: .5px; display: flex; align-items: center; gap: 8px; }
+.coin-head .pos, .coin-head .neg { font: 700 12px var(--mono); }
+.bar { height: 8px; background: var(--short); overflow: hidden; margin: 0 14px 10px; border: 1px solid #000; }
+.bar > div { height: 100%; background: var(--long); }
+.empty { padding: 40px; text-align: center; color: var(--grey); font-family: var(--mono); }
+.drawer { position: fixed; top: var(--hdr, 0px); right: 0; bottom: 0; width: min(680px, 100%); background: var(--paper); border-left: 2px solid #000;
+  transform: translateX(100%); transition: transform .2s; z-index: 20; display: flex; flex-direction: column; }
+.drawer.open { transform: none; box-shadow: -7px 0 0 rgba(0,0,0,.6); }
+.drawer .head { padding: 12px 16px; border-bottom: 2px solid #000; display: flex; gap: 12px; align-items: center; background: var(--soft); }
+.drawer .head .name { font: 800 14px var(--display); }
+.drawer .body { overflow: auto; padding: 0 0 20px; }
+.drawer h4 { margin: 16px 16px 8px; }
+.modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.7); display: none; align-items: center; justify-content: center; z-index: 30; }
+.modal-bg.open { display: flex; }
+.modal { background: var(--paper); border: 2px solid #000; box-shadow: 7px 7px 0 #000; padding: 18px; width: min(560px, 92vw); max-height: 90vh; overflow: auto; }
+.modal h3 { margin: 0 0 12px; color: var(--lime); font: 800 15px var(--display); letter-spacing: .5px; }
+.modal label { display: block; color: var(--grey); font: 700 11px var(--mono); margin: 10px 0 4px; }
+.modal .field { width: 100%; }
+.edit-av { display: flex; gap: 16px; align-items: center; }
+.edit-av .drop { border-radius: 50%; cursor: pointer; }
+.edit-av .drop.over { outline: 3px dashed var(--lime); outline-offset: 3px; }
+.row-end { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+#toasts { position: fixed; right: 16px; bottom: 16px; display: flex; flex-direction: column; gap: 10px; z-index: 40; }
+.toast { display: flex; gap: 10px; align-items: center; background: var(--paper); border: 2px solid #000; border-left: 6px solid var(--lime);
+  padding: 9px 13px; min-width: 300px; box-shadow: 4px 4px 0 #000; animation: in .2s ease-out; }
+.toast.LONG { border-left-color: var(--long); } .toast.SHORT { border-left-color: var(--short); }
+.toast b { display: block; margin-bottom: 2px; font: 700 12px var(--mono); }
+@keyframes in { from { transform: translateY(10px); opacity: 0; } }
+.hint { color: var(--grey); font-size: 12px; margin: 8px 2px 0; }
+
+/* theme picker (same swatches as tahj-desktop's Display) */
+.theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
+.theme-swatch { display: grid; gap: 6px; padding: 6px; text-align: left; background: var(--sw-paper); color: var(--sw-ink); border: 2px solid #000; box-shadow: 3px 3px 0 #000; cursor: pointer; }
+.theme-swatch:hover { outline: 2px solid var(--sw-a); }
+.theme-swatch[aria-checked="true"] { outline: 3px solid var(--lime); outline-offset: 2px; }
+.theme-sample { display: flex; align-items: center; gap: 4px; height: 34px; padding: 0 6px; background: var(--sw-bg); border: 1px solid #000; }
+.theme-sample i { width: 14px; height: 14px; border: 1px solid #000; }
+.theme-sample i:nth-child(1) { background: var(--sw-a); }
+.theme-sample i:nth-child(2) { background: var(--sw-b); }
+.theme-sample i:nth-child(3) { background: var(--sw-c); }
+.theme-sample b { margin-left: auto; color: var(--sw-ink); font: 800 13px var(--display); }
+.theme-name { font: 700 11px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+@media (max-width: 1100px) { .icon-btn .lbl { display: none; } }
+@media (max-width: 760px) { body:not(.app) header { flex-wrap: wrap; } .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header id="hdr">
+  <div class="brand"><img class="logo" src="/icon.png" alt="">Perp Desk</div>
+  <nav>
+    <button data-tab="wallets" class="on">Wallets</button>
+    <button data-tab="live">Live Trades <span class="badge" id="liveBadge" hidden>0</span></button>
+    <button data-tab="monitor">Monitor</button>
+    <button data-tab="leaders">Leaderboard</button>
+    <button data-tab="heat">Heatmap</button>
+  </nav>
+  <div class="spacer"></div>
+  <div class="status" id="status">Connecting…</div>
+  <button class="icon-btn" id="toastBtn" title="Windows notifications on/off">🔔<span class="lbl"> Alerts</span></button>
+  <button class="icon-btn" id="themeBtn" title="Theme (the same themes as tahj-desktop)">🎨</button>
+  <button class="icon-btn" id="settingsBtn" title="Settings">⚙</button>
+  <div class="winbtns">
+    <button data-win="min" title="Minimize">&#xE921;</button>
+    <button data-win="max" title="Maximize (F11 for full screen)"><span class="g-max">&#xE922;</span><span class="g-res">&#xE923;</span></button>
+    <button data-win="close" class="close" title="Close (Perp Desk keeps running in the tray)">&#xE8BB;</button>
+  </div>
+</header>
+
+<main>
+  <!-- Wallets -->
+  <section id="tab-wallets">
+    <div class="toolbar">
+      <input id="wSearch" placeholder="Search name or address" style="width:260px">
+      <button class="btn primary" id="addBtn">+ Add wallet</button>
+      <button class="btn" id="importBtn">Import</button>
+      <button class="btn" id="exportBtn">Export</button>
+      <div class="spacer"></div>
+      <span class="dim" id="wTotals"></span>
+    </div>
+    <div class="card"><table>
+      <thead><tr>
+        <th>Name</th><th>Address</th>
+        <th class="num sort" data-sort="value">Account value ↓</th>
+        <th class="num sort" data-sort="upnl">Open PnL</th>
+        <th class="num sort" data-sort="long">Long $</th>
+        <th class="num sort" data-sort="short">Short $</th>
+        <th>Biggest position</th>
+        <th class="sort" data-sort="opened" title="Their most recently opened position and when (your local time). Click to sort newest first.">Latest opened</th>
+        <th class="sort" data-sort="lastActive">Last active</th>
+        <th title="Chart of their latest opened position">See trade</th>
+        <th></th>
+      </tr></thead>
+      <tbody id="wBody"></tbody>
+    </table></div>
+    <p class="hint">Click a picture or ✎ to rename a wallet or give it a profile picture.</p>
+  </section>
+
+  <!-- Live trades -->
+  <section id="tab-live" hidden>
+    <div class="toolbar">
+      <input id="lSearch" placeholder="Filter by name or coin" style="width:240px">
+      <div class="chips" id="kindChips">
+        <span class="chip on" data-k="">All</span><span class="chip" data-k="OPENED">Opened</span>
+        <span class="chip" data-k="CLOSED">Closed</span><span class="chip" data-k="ADDED">Added</span>
+        <span class="chip" data-k="CUT">Cut</span><span class="chip" data-k="FLIPPED">Flipped</span>
+      </div>
+    </div>
+    <div class="card"><table>
+      <thead><tr><th>When</th><th>Trader</th><th>Action</th><th>Coin</th><th class="num" title="Collateral behind the position (size ÷ leverage)">Margin</th><th class="num">Entry</th><th class="num">Lev</th><th class="num" title="Position size (notional)">Size</th><th class="num">PnL</th><th>Detail</th><th></th></tr></thead>
+      <tbody id="lBody"></tbody>
+    </table></div>
+    <p class="hint">A new row appears when a watched wallet opens, closes, adds to, cuts or flips a position of at least the minimum size in Settings.</p>
+  </section>
+
+  <!-- Monitor -->
+  <section id="tab-monitor" hidden>
+    <div class="coinbar" id="coinBar"></div>
+    <div class="toolbar">
+      <input id="mSearch" placeholder="Filter coin" style="width:180px">
+      <div class="chips" id="sideChips">
+        <span class="chip on" data-side="">Both</span><span class="chip" data-side="LONG">Longs</span><span class="chip" data-side="SHORT">Shorts</span>
+      </div>
+      <select id="mSort" title="Order of coins and positions"><option value="size">Sort: biggest</option><option value="opened">Sort: latest opened</option></select>
+      <span class="dim" id="mInfo">Every open position across your wallets, grouped by coin. Click a coin above to see only its positions.</span>
+    </div>
+    <div class="grid" id="mGrid"></div>
+  </section>
+
+  <!-- Heatmap: when traders trade -->
+  <section id="tab-heat" hidden>
+    <div class="toolbar">
+      <select id="hWho"><option value="all">All tracked wallets</option></select>
+      <div class="chips" id="hMetric"><span class="chip on" data-m="n">Trades</span><span class="chip" data-m="usd">Volume ($)</span></div>
+      <span class="dim" id="hInfo"></span>
+    </div>
+    <div class="card heat-card">
+      <div class="heat-sum" id="hSum"></div>
+      <h4>By hour of the day</h4>
+      <div class="hbars" id="hBars"></div>
+      <div class="hbar-lbl" id="hBarLbl"></div>
+      <h4>By day and hour</h4>
+      <div class="hgrid" id="hGrid"></div>
+    </div>
+    <p class="hint">Times are your local time. Built from each trader's last 2,000 trades, counting orders (not every partial fill).
+      Refreshed every 6 hours. Hover a square or bar for details.</p>
+  </section>
+
+  <!-- Leaderboard -->
+  <section id="tab-leaders" hidden>
+    <div class="toolbar">
+      <select id="lbWindow"><option value="day">24h</option><option value="week">7d</option><option value="month" selected>30d</option><option value="allTime">All time</option></select>
+      <span class="dim">Account $</span>
+      <input id="lbMinV" type="number" placeholder="min" value="500000" style="width:110px" title="Minimum account value">
+      <span class="dim">to</span>
+      <input id="lbMaxV" type="number" placeholder="max" value="1100000" style="width:110px" title="Maximum account value">
+      <span class="dim">Started under $</span>
+      <input id="lbMaxS" type="number" placeholder="any" value="250000" style="width:110px" title="Maximum estimated starting money">
+      <span class="dim">PnL at least $</span>
+      <input id="lbMinP" type="number" placeholder="any" value="0" style="width:100px" title="Minimum PnL in the chosen window">
+      <select id="lbStyle" title="Trading style, from each trader's real trades (median time they hold a position)">
+        <option value="">All styles</option><option value="scalper">Scalpers (under 1h)</option><option value="day">Day traders (1h–1d)</option>
+        <option value="swing">Swing traders (1d–2w)</option><option value="position">Position traders (2w+)</option></select>
+      <select id="lbSort"><option value="pnl">Sort: PnL</option><option value="roi">Sort: ROI</option><option value="growth">Sort: growth</option><option value="value">Sort: account</option><option value="volume">Sort: volume</option></select>
+      <button class="btn primary" id="lbGo">Search</button>
+      <button class="btn" id="lbRefresh" title="Download the latest leaderboard">Refresh data</button>
+      <span class="dim" id="lbInfo"></span>
+    </div>
+    <div class="card"><table>
+      <thead><tr><th>#</th><th>Trader</th><th title="Median time they hold a position">Style</th><th title="What time of day they usually trade (your time, midnight to midnight)">Trades at</th><th class="num">Account</th><th class="num">PnL</th><th class="num">ROI</th><th class="num">Volume</th><th class="num">Est. start</th><th class="num">Growth</th><th></th></tr></thead>
+      <tbody id="lbBody"></tbody>
+    </table></div>
+    <p class="hint">Est. start = account value minus all-time PnL. Deposits and withdrawals make it rough.
+      Style = how long they usually hold a position, from their last 2,000 trades. Worked out in the background at about 6 seconds per trader (Hyperliquid's limit), then saved for 3 days.</p>
+  </section>
+</main>
+
+<div class="drawer" id="drawer">
+  <div class="head"><div id="dAv"></div><div style="flex:1;min-width:0"><div class="name" id="dName"></div><div class="addr" id="dAddr"></div></div>
+    <button class="btn small" id="dEdit">✎ Edit</button>
+    <a class="btn small" id="dDash" target="_blank" rel="noopener">HyperDash ↗</a>
+    <button class="btn small" id="dClose">✕</button></div>
+  <div class="body" id="dBody"></div>
+</div>
+
+<div class="pcard" id="pcard"></div>
+
+<div class="chartpanel" id="chartPanel">
+  <div class="cp-head"><b id="cpTitle">Trade</b><div class="spacer"></div>
+    <button class="btn small" id="cpPop">Open in Brave ↗</button><button class="btn small" id="cpClose" title="Close (Esc)">✕</button></div>
+  <iframe id="cpFrame" title="Trade chart"></iframe>
+</div>
+
+<div class="modal-bg" id="modal"><div class="modal" id="modalBox"></div></div>
+<div id="toasts"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const money = (x, sign) => { if (x == null || isNaN(x)) return "–"; const s = x < 0 ? "-" : (sign && x > 0 ? "+" : ""); x = Math.abs(x);
+  return s + "$" + (x >= 1e6 ? (x/1e6).toFixed(2)+"M" : x >= 1e3 ? (x/1e3).toFixed(1)+"K" : x.toFixed(0)); };
+const px = x => x == null ? "–" : x >= 1000 ? x.toLocaleString(undefined,{maximumFractionDigits: x >= 10000 ? 0 : 1}) : x >= 1 ? x.toFixed(3) : x.toPrecision(4);
+const short = a => a.slice(0,6) + "…" + a.slice(-4);
+const cls = x => x > 0 ? "pos" : x < 0 ? "neg" : "dim";
+const marginOf = x => x.margin > 0 ? x.margin : (x.value && x.lev ? x.value / x.lev : null);   // collateral = size ÷ leverage
+function ago(t, now) { if (!t) return "–"; const s = Math.max(0, (now || Date.now()/1000) - t);
+  return s < 60 ? Math.floor(s)+"s" : s < 3600 ? Math.floor(s/60)+"m" : s < 86400 ? Math.floor(s/3600)+"h" : Math.floor(s/86400)+"d"; }
+async function api(path, body) {
+  const r = await fetch(path, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : {});
+  const j = r.headers.get("content-type")?.includes("json") ? await r.json() : await r.text();
+  if (!r.ok) throw new Error(j.error || r.statusText); return j;
+}
+function copy(text) { navigator.clipboard?.writeText(text); toast("Copied", short(text)); }
+
+let S = null, tab = "wallets", wSort = "value", kind = "", lastEventId = null, unseen = 0, mCoin = "", drawerAddr = null;
+const W = a => S && S.wallets.find(w => w.address === a);
+// each wallet's name color / rainbow effect (set in Edit wallet)
+const nameCls = w => w && w.nameEffect === "rainbow" ? " rainbow" : "";
+const nameSty = w => !w ? "" : w.nameEffect === "rainbow"
+  ? `animation-delay:-${((Date.now() % 3000) / 1000).toFixed(2)}s;`   // keeps the colors flowing smoothly across refreshes
+  : w.nameColor ? `color:${w.nameColor};` : "";
+const labelOf = e => (W(e.addr) || {}).label || e.label;
+
+// ---------- pictures ----------
+function avatar(w, size, editable) {
+  w = w || {}; size = size || 22;
+  // small pictures of tracked wallets show the profile card on hover
+  const pf = w.address && size <= 42 ? ` data-pf="${w.address}"` : "";
+  const ed = (editable ? ` edit" data-edit="${w.address}` : "") + `"${pf} data-x="`;
+  if (w.avatar) return `<img class="av${ed}" src="${esc(w.avatar)}" width="${size}" height="${size}" style="width:${size}px;height:${size}px" alt="">`;
+  const a = w.address || "", hue = parseInt(a.slice(2, 8) || "0", 16) % 360;
+  const words = String(w.label || "?").replace(/[^A-Za-z0-9 ]/g, " ").trim().split(/\s+/);
+  const w0 = words[0] || "?", w1 = words[1] || "";
+  const ini = (/^[A-Za-z]{2,3}$/.test(w0) && w0 === w0.toUpperCase() ? w0 : w0[0] + (/^[A-Za-z]/.test(w1) ? w1[0] : "")).toUpperCase();
+  return `<span class="av${ed}" style="width:${size}px;height:${size}px;font-size:${Math.round(size * .4)}px;background:hsl(${hue} 40% 24%);color:hsl(${hue} 75% 78%)">${esc(ini)}</span>`;
+}
+const badCoin = new Set();
+const coinName = c => c.replace(/^.*:/, "").replace(/^k(?=[A-Z])/, "");
+function coinBadge(c, size) { return `<span class="ci fb" style="width:${size}px;height:${size}px;font-size:${Math.round(size * .5)}px">${esc(coinName(c)[0] || "?")}</span>`; }
+function coinIcon(c, size) {
+  size = size || 18;
+  if (badCoin.has(c)) return coinBadge(c, size);
+  return `<img class="ci" data-coin="${esc(c)}" src="/coin/${encodeURIComponent(c)}.svg" width="${size}" height="${size}" alt="">`;
+}
+document.addEventListener("error", e => { const t = e.target;
+  if (t.tagName === "IMG" && t.classList.contains("ci")) { badCoin.add(t.dataset.coin); t.outerHTML = coinBadge(t.dataset.coin, t.width || 18); } }, true);
+// ---------- profile card (hover a wallet's picture) ----------
+const pfCache = {};
+let pfTimer = null, pfHide = null, pfAddr = null, pfRect = null;
+const canHover = matchMedia("(hover: hover)").matches;   // phones: tapping a picture still opens Edit wallet
+function spark(curve, wd, ht) {
+  if (!curve || curve.length < 2) return '<div class="dim" style="padding:26px 0;text-align:center">No PnL history yet</div>';
+  const x0 = curve[0][0], x1 = curve[curve.length - 1][0], ys = curve.map(p => p[1]);
+  const lo = Math.min(0, ...ys), hi = Math.max(0, ...ys), pad = 5;
+  const X = x => pad + (x - x0) / (x1 - x0 || 1) * (wd - 2 * pad), Y = y => pad + (hi - y) / (hi - lo || 1) * (ht - 2 * pad);
+  const line = curve.map((p, i) => (i ? "L" : "M") + X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1)).join("");
+  const up = ys[ys.length - 1] >= 0, hex = up ? "#22c55e" : "#f43f5e";
+  return `<svg class="spark" viewBox="0 0 ${wd} ${ht}" width="${wd}" height="${ht}" style="display:block;cursor:crosshair">
+    <defs><linearGradient id="pfg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${hex}" stop-opacity=".35"/><stop offset="1" stop-color="${hex}" stop-opacity="0"/></linearGradient></defs>
+    <line x1="${pad}" x2="${wd - pad}" y1="${Y(0).toFixed(1)}" y2="${Y(0).toFixed(1)}" style="stroke:var(--line)" stroke-dasharray="3 3"/>
+    <path d="${line}L${X(x1).toFixed(1)},${Y(0).toFixed(1)}L${X(x0).toFixed(1)},${Y(0).toFixed(1)}Z" fill="url(#pfg)"/>
+    <path d="${line}" fill="none" stroke="${hex}" stroke-width="1.8" stroke-linejoin="round"/>
+    <line class="cur" y1="0" y2="${ht}" style="stroke:var(--grey)" stroke-width="1" visibility="hidden"/>
+    <circle class="dot" r="3.2" fill="${hex}" style="stroke:var(--paper)" stroke-width="1.5" visibility="hidden"/></svg>`;
+}
+const lbMap = {};   // leaderboard rows by address, for traders you don't track
+function profileWallet(addr, d) {
+  const w = W(addr); if (w) return w;
+  const lb = lbMap[addr] || {};
+  return {address: addr, untracked: true, label: (d && d.name) || lb.name || "HL " + short(addr),
+    value: d && d.value != null ? d.value : lb.value, positions: (d && d.positions) || {},
+    long: d ? d.long : 0, short: d ? d.short : 0, loading: !d, style: (d && d.style) || lb.style};
+}
+function renderProfile(addr, d) {
+  const w = profileWallet(addr, d);
+  const pos = Object.entries(w.positions).sort((a, b) => b[1].value - a[1].value), n = pos.length;
+  const curve = d && d.monthCurve, day = d ? d.pnlDay : null, month = d ? d.pnlMonth : null;
+  const stat = (lbl, v, sign) => `<div><span>${lbl}</span><b class="${sign ? cls(v) : ""}">${d || lbl === "Account" ? money(v, sign) : "…"}</b></div>`;
+  $("#pcard").innerHTML = `
+    <div class="pc-top">${avatar(w, 52)}<div style="min-width:0"><div class="nm${nameCls(w)}" style="${nameSty(w)}">${esc(w.label)}</div>
+      <div class="addr" data-copy="${addr}" title="Copy the full address">${short(addr)}</div></div></div>
+    <div class="pc-stats">${stat("Account", w.value)}${stat("PnL today", day, 1)}${stat("PnL 30 days", month, 1)}</div>
+    <div class="pc-chart"><span class="pc-tip" id="pcTip" hidden></span>${d ? spark(curve, 300, 92) : '<div class="dim" style="padding:26px 0;text-align:center">Loading…</div>'}
+      <div class="lbl"><span>${curve && curve.length ? new Date(curve[0][0] * 1000).toLocaleDateString(undefined, {month: "short", day: "numeric"}) : ""}</span><span>30-day PnL</span><span>Now</span></div></div>
+    ${heatStrip(addr)}
+    ${w.untracked ? `<div class="who" style="justify-content:space-between;margin:-2px 0 8px">${w.style ? styleBadge(w.style) : '<span class="dim">From the Leaderboard</span>'}
+      <span><button class="btn small primary" data-track="${addr}" data-name="${esc(lbMap[addr] && lbMap[addr].name || "")}">+ Track</button>
+      <a class="btn small" href="https://hyperdash.info/trader/${addr}" target="_blank" rel="noopener">↗</a></span></div>` : ""}
+    <div class="pc-foot">${w.loading ? '<span class="dim">Loading positions…</span>' : `<b>${n}</b> open position${n === 1 ? "" : "s"}${n ? ` · <span class="pos">${money(w.long)} long</span> · <span class="neg">${money(w.short)} short</span>` : ""}`}
+      ${n ? `<div class="pc-pos">${pos.slice(0, 4).map(([c, p]) => `${coinIcon(c, 16)}<span><b>${esc(c)}</b> <span class="pill ${p.side}">${p.side}</span></span><span class="num">${money(p.value)}</span><span class="num ${cls(p.upnl)}">${money(p.upnl, 1)}</span>`).join("")}</div>
+        ${n > 4 ? `<div class="dim" style="font-size:11px;margin-top:5px">+${n - 4} more</div>` : ""}` : ""}</div>`;
+  const svg = $("#pcard .spark");
+  if (svg && curve) svg.onmousemove = ev => {   // hover the line to read a day's PnL
+    const r = svg.getBoundingClientRect(), fx = (ev.clientX - r.left) / r.width;
+    const t = curve[0][0] + fx * (curve[curve.length - 1][0] - curve[0][0]);
+    const i = curve.reduce((b, p, k) => Math.abs(p[0] - t) < Math.abs(curve[b][0] - t) ? k : b, 0);
+    const ys = curve.map(p => p[1]), lo = Math.min(0, ...ys), hi = Math.max(0, ...ys), pad = 5;
+    const x = pad + (curve[i][0] - curve[0][0]) / (curve[curve.length - 1][0] - curve[0][0] || 1) * (300 - 2 * pad), y = pad + (hi - curve[i][1]) / (hi - lo || 1) * (92 - 2 * pad);
+    svg.querySelector(".cur").setAttribute("x1", x); svg.querySelector(".cur").setAttribute("x2", x); svg.querySelector(".cur").setAttribute("visibility", "visible");
+    const dot = svg.querySelector(".dot"); dot.setAttribute("cx", x); dot.setAttribute("cy", y); dot.setAttribute("visibility", "visible");
+    $("#pcTip").hidden = false;
+    $("#pcTip").innerHTML = `${new Date(curve[i][0] * 1000).toLocaleDateString(undefined, {month: "short", day: "numeric"})} · <span class="${cls(curve[i][1])}">${money(curve[i][1], 1)}</span>`;
+  };
+  if (svg) svg.onmouseleave = () => { svg.querySelector(".cur").setAttribute("visibility", "hidden"); svg.querySelector(".dot").setAttribute("visibility", "hidden"); $("#pcTip").hidden = true; };
+}
+function heatStrip(addr) {   // 24 squares: how much they trade in each hour of the day (your time)
+  const hc = heatCache[addr]; if (!hc) return "";
+  const loc = toLocal(hc.heat.n), hours = new Array(24).fill(0); loc.forEach((v, i) => hours[i % 24] += v);
+  const max = Math.max(...hours), best = hours.indexOf(max);
+  return `<div class="lbl" style="display:flex;justify-content:space-between;color:var(--muted);font-size:11px;margin-top:10px">
+      <span>When they trade (your time)</span><span>busiest ${hourName(best)}</span></div>
+    <div class="pc-heat">${hours.map((v, h) => `<div style="background:${heatColor(v, max)}" title="${hourName(h)}: ${v} orders"></div>`).join("")}</div>
+    <div class="hbar-lbl">${hours.map((_, h) => `<span>${h % 6 === 0 ? hourShort(h) : ""}</span>`).join("")}</div>`;
+}
+function placeProfile() {
+  const c = $("#pcard"), r = pfRect, cw = c.offsetWidth, ch = c.offsetHeight;
+  let x = r.right + 12, y = r.top - 14;
+  if (x + cw > innerWidth - 8) x = Math.max(8, r.left - cw - 12);
+  y = Math.max(8, Math.min(y, innerHeight - ch - 8));
+  c.style.left = x + "px"; c.style.top = y + "px";
+}
+function showProfile(el) {
+  const addr = el.dataset.pf; if (!W(addr) && !lbMap[addr]) return;
+  pfAddr = addr; pfRect = el.getBoundingClientRect();
+  const c = pfCache[addr], fresh = c && Date.now() - c.at < 60000;
+  renderProfile(addr, c && c.data); $("#pcard").classList.add("show"); placeProfile();
+  const hc = heatCache[addr];
+  if (!hc || Date.now() - hc.at > 300000) api("/api/activity?address=" + addr).then(r => {
+    if (r.wallets[addr]) heatCache[addr] = {at: Date.now(), heat: r.wallets[addr]};
+    if (pfAddr === addr && $("#pcard").classList.contains("show")) { renderProfile(addr, (pfCache[addr] || {}).data); placeProfile(); }
+  }).catch(() => {});
+  if (!fresh) api("/api/profile?address=" + addr).then(d => {
+    pfCache[addr] = {at: Date.now(), data: d};
+    if (pfAddr === addr && $("#pcard").classList.contains("show")) { renderProfile(addr, d); placeProfile(); }
+  }).catch(() => { if (pfAddr === addr && !c) $("#pcard .pc-chart").innerHTML = '<div class="dim" style="padding:26px 0;text-align:center">Couldn\'t load PnL from Hyperliquid</div>'; });
+}
+function hideProfile() { $("#pcard").classList.remove("show"); pfAddr = null; }
+if (canHover) document.addEventListener("mouseover", e => {
+  const a = e.target.closest("[data-pf]");
+  if (a && !a.closest("#pcard")) {
+    clearTimeout(pfHide);
+    if (pfAddr === a.dataset.pf && $("#pcard").classList.contains("show")) return;
+    clearTimeout(pfTimer); pfTimer = setTimeout(() => showProfile(a), 220); return;
+  }
+  if (e.target.closest("#pcard")) { clearTimeout(pfHide); return; }
+  clearTimeout(pfTimer);
+  if ($("#pcard").classList.contains("show")) { clearTimeout(pfHide); pfHide = setTimeout(hideProfile, 220); }
+});
+document.addEventListener("mousedown", e => { if (!e.target.closest("#pcard")) { clearTimeout(pfTimer); hideProfile(); } });
+document.addEventListener("scroll", () => hideProfile(), true);
+
+// ---------- trade times and charts ----------
+const fmtWhen = t => new Date(t * 1000).toLocaleString(undefined, {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
+function whenCell(p) {
+  if (!p.opened) return '<span class="dim">–</span>';
+  const full = new Date(p.opened * 1000).toLocaleString(undefined, {dateStyle: "full", timeStyle: "medium"});
+  return p.openExact ? `<span title="${esc(full)}">${fmtWhen(p.opened)}</span>`
+    : `<span class="dim" title="Opened before ${esc(full)} (older than the trades Hyperliquid shows)">before ${fmtWhen(p.opened)}</span>`;
+}
+let chartUrl = "";
+function openTrade(o) {
+  const q = new URLSearchParams(); Object.entries(o).forEach(([k, v]) => { if (v != null && v !== "") q.set(k, v); });
+  chartUrl = "/chart?" + q;
+  $("#cpFrame").src = chartUrl + "&embed=1";
+  $("#cpTitle").textContent = `${o.coin} ${o.side || ""}${o.label ? " · " + o.label : ""}`;
+  $("#chartPanel").classList.add("open");
+}
+function closeChart() { $("#chartPanel").classList.remove("open"); $("#cpFrame").src = "about:blank"; }
+$("#cpClose").onclick = closeChart;
+$("#cpPop").onclick = () => window.open(chartUrl, "_blank");   // in the desktop app this opens in Brave
+if (!(window.chrome && window.chrome.webview)) $("#cpPop").textContent = "Open in new tab ↗";
+addEventListener("message", e => { if (e.origin === location.origin && e.data === "close-chart") closeChart(); });
+let drawerPos = {};
+function tradeFromPosition(addr, coin) {
+  const w = W(addr), p = (w && w.positions[coin]) || drawerPos[coin]; if (!p) return;
+  openTrade({coin, t: p.opened, exact: p.openExact ? 1 : 0, addr, side: p.side, px: p.entry, liq: p.liq, label: w ? w.label : "", kind: "OPENED"});
+}
+const coinLink = (c, size) => `<span class="coin" data-coingo="${esc(c)}" title="See every ${esc(c)} position">${coinIcon(c, size || 16)}${esc(c)}</span>`;
+
+// ---------- tabs ----------
+function showTab(name) {
+  tab = name; document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x.dataset.tab === name));
+  document.querySelectorAll("main > section").forEach(s => s.hidden = s.id !== "tab-" + tab);
+  if (tab === "live") { unseen = 0; $("#liveBadge").hidden = true; }
+  if (tab === "leaders") loadLeaders();
+  if (tab === "heat") loadHeat();
+  render();
+}
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+
+// ---------- polling ----------
+async function refresh() {
+  try { S = await api("/api/state"); } catch (e) { $("#status").innerHTML = '<span class="neg">Server not reachable</span>'; return; }
+  const evs = S.events;
+  if (lastEventId !== null) {
+    const fresh = evs.filter(e => e.id > lastEventId);
+    fresh.forEach(e => { const w = W(e.addr); if (!w?.muted) { toast(`${labelOf(e)}: ${e.kind} ${e.side} ${e.coin}`, detail(e), e.side, w); beep(e.side); } });
+    if (fresh.length && tab !== "live") { unseen += fresh.length; $("#liveBadge").textContent = unseen; $("#liveBadge").hidden = false; }
+  }
+  lastEventId = evs.length ? evs[evs.length-1].id : 0;
+  const lp = S.status.lastPoll;
+  $("#status").innerHTML = `<b>${S.wallets.length}</b> wallets · updated <b>${lp ? ago(lp, S.now) : "…"}</b> ago` + (S.status.error ? ` · <span class="neg">${esc(S.status.error)}</span>` : "");
+  $("#status").title = `Checks every ${S.settings.poll_seconds}s`;
+  $("#toastBtn").classList.toggle("on", !!S.settings.toast);
+  render();
+}
+setInterval(refresh, 3000); refresh();
+
+function render() { if (!S) return; if (tab === "wallets") renderWallets(); if (tab === "live") renderLive(); if (tab === "monitor") renderMonitor(); }
+
+// ---------- wallets ----------
+const latestPos = w => Object.entries(w.positions).filter(([, p]) => p.opened).sort((a, b) => b[1].opened - a[1].opened)[0];
+const wKey = w => wSort === "opened" ? (latestPos(w) || [, {}])[1].opened : w[wSort];
+function markWSort() { document.querySelectorAll("#tab-wallets th.sort").forEach(x => x.textContent = x.textContent.replace(" ↓", "") + (x.dataset.sort === wSort ? " ↓" : "")); }
+try { wSort = localStorage.getItem("pd.wsort") || wSort; } catch {}
+markWSort();
+document.querySelectorAll("#tab-wallets th.sort").forEach(th => th.onclick = () => { wSort = th.dataset.sort;
+  try { localStorage.setItem("pd.wsort", wSort); } catch {} markWSort(); renderWallets(); });
+$("#wSearch").oninput = renderWallets;
+function renderWallets() {
+  const q = $("#wSearch").value.toLowerCase();
+  const rows = S.wallets.filter(w => !q || w.label.toLowerCase().includes(q) || w.address.includes(q))
+    .sort((a,b) => (wKey(b) ?? -1e18) - (wKey(a) ?? -1e18));
+  const tv = S.wallets.reduce((s,w) => s + (w.value || 0), 0), tu = S.wallets.reduce((s,w) => s + (w.upnl || 0), 0);
+  $("#wTotals").innerHTML = `Total ${money(tv)} · open PnL <span class="${cls(tu)}">${money(tu,1)}</span>`;
+  $("#wBody").innerHTML = rows.map(w => {
+    const big = Object.entries(w.positions).sort((a,b) => b[1].value - a[1].value)[0], last = latestPos(w);
+    return `<tr>
+      <td><div class="who">${avatar(w, 26, true)}<span class="name${nameCls(w)}" data-open="${w.address}" title="${esc(w.label)}" style="max-width:140px;overflow:hidden;text-overflow:ellipsis;${nameSty(w)}">${esc(w.label)}</span>${w.error ? ' <span class="neg" title="'+esc(w.error)+'">⚠</span>' : ""}</div></td>
+      <td><span class="addr" data-copy="${w.address}" title="Copy">${short(w.address)}</span></td>
+      <td class="num">${money(w.value)}</td>
+      <td class="num ${cls(w.upnl)}">${money(w.upnl,1)}</td>
+      <td class="num pos">${w.long ? money(w.long) : '<span class="dim">–</span>'}</td>
+      <td class="num neg">${w.short ? money(w.short) : '<span class="dim">–</span>'}</td>
+      <td>${big ? `<span class="pill ${big[1].side}">${big[1].side}</span> ${coinLink(big[0])} ${money(big[1].value)} <span class="dim">${big[1].lev}x</span>` : '<span class="dim">No positions</span>'}</td>
+      <td>${last ? `<span class="coin" data-coingo="${esc(last[0])}" title="See every ${esc(last[0])} position">${coinIcon(last[0], 14)}${esc(last[0])}</span> <span class="pill ${last[1].side}" style="font-size:9px;padding:1px 5px">${last[1].side[0]}</span> ${shortWhen(last[1])}` : '<span class="dim">–</span>'}</td>
+      <td class="dim">${ago(w.lastActive, S.now)}</td>
+      <td style="text-align:center">${last ? `<button class="btn small trade" data-trade="${w.address}|${esc(last[0])}" title="See trade: chart of their latest opened position (${esc(last[0])})">📈</button>` : ""}</td>
+      <td style="text-align:right">
+        <button class="btn small" data-mute="${w.address}" title="Alerts for this wallet">${w.muted ? "🔕" : "🔔"}</button>
+        <button class="btn small" data-edit="${w.address}" title="Rename or change picture">✎</button>
+        <button class="btn small" data-remove="${w.address}" title="Stop tracking">🗑</button>
+      </td></tr>`; }).join("") || `<tr><td colspan="11" class="empty">No wallets yet. Add one, or track traders from the Leaderboard tab.</td></tr>`;
+}
+document.addEventListener("click", async e => {
+  const t = e.target.closest("[data-open],[data-copy],[data-mute],[data-edit],[data-remove],[data-track],[data-coingo],[data-coinpick],[data-trade],[data-ev],[data-heat],[data-tail]"); if (!t) return;
+  const d = t.dataset;
+  if (d.tail) { const ev = S.events.find(x => x.id === +d.tail); if (ev) tailTrade(ev); return; }
+  if (d.heat) { heatWant = d.heat; return showTab("heat"); }
+  if (d.trade) { const i = d.trade.indexOf("|"); return tradeFromPosition(d.trade.slice(0, i), d.trade.slice(i + 1)); }
+  if (d.ev) { const ev = S.events.find(x => x.id === +d.ev); if (ev) openTrade({coin: ev.coin, t: ev.t, addr: ev.addr, side: ev.side, px: ev.entry, liq: ev.liq, label: labelOf(ev), kind: ev.kind}); return; }
+  if (d.edit) return editWallet(d.edit);
+  if (d.open) openWallet(d.open);
+  if (d.copy) copy(d.copy);
+  if (d.coingo) { mCoin = d.coingo; $("#mSearch").value = ""; $("#drawer").classList.remove("open"); showTab("monitor"); }
+  if (d.coinpick !== undefined) { mCoin = mCoin === d.coinpick ? "" : d.coinpick; renderMonitor(); }
+  if (d.mute) { const w = W(d.mute); await api("/api/wallets/mute", {address: d.mute, muted: !w.muted}); refresh(); }
+  if (d.remove) { const w = W(d.remove); if (confirm(`Stop tracking ${w.label}?`)) { await api("/api/wallets/remove", {address: d.remove}); refresh(); } }
+  if (d.track) { const n = prompt("Name for this trader", d.name || ("HL " + short(d.track))); if (n) { await api("/api/wallets/add", {address: d.track, label: n}); toast("Now tracking", n); loadLeaders(); refresh(); } }
+});
+
+// rename + profile picture
+function squareImage(file, size) {
+  return new Promise((res, rej) => {
+    if (!file || !file.type.startsWith("image/")) return rej(new Error("That isn't an image file."));
+    if (file.type === "image/gif" && file.size < 1.5e6) {   // keep GIFs animated
+      const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => rej(new Error("Couldn't read that image.")); return fr.readAsDataURL(file);
+    }
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => { const s = Math.min(im.width, im.height), c = document.createElement("canvas"); c.width = c.height = size;
+      const g = c.getContext("2d"); g.imageSmoothingQuality = "high";
+      g.drawImage(im, (im.width - s) / 2, (im.height - s) / 2, s, s, 0, 0, size, size); URL.revokeObjectURL(url); res(c.toDataURL("image/png")); };
+    im.onerror = () => rej(new Error("Couldn't read that image.")); im.src = url;
+  });
+}
+// name colors: the theme's own accents first (they change with the theme), then fixed colors
+const NAME_COLORS = [["var(--lime)", "Theme accent"], ["var(--pink)", "Theme second accent"], ["var(--violet)", "Theme third accent"],
+  ["#ff4d4d", "Red"], ["#ff9f1a", "Orange"], ["#ffd400", "Gold"], ["#3ddc84", "Green"], ["#2de2e6", "Cyan"], ["#4d8bff", "Blue"],
+  ["#b066ff", "Purple"], ["#ff66c4", "Pink"], ["#ffffff", "White"]];
+function editWallet(addr) {
+  const w = W(addr); if (!w) return;
+  let img, pick = null;   // img: undefined = keep, null = remove, string = uploaded picture. pick = catalog picture
+  let nColor = w.nameColor || "", nFx = w.nameEffect || "";
+  const preview = () => pick ? `<img class="av" src="${esc(pick.thumb)}" style="width:76px;height:76px" alt="">`
+    : img ? `<img class="av" src="${img}" style="width:76px;height:76px" alt="">` : avatar(img === null ? {...w, avatar: null} : w, 76);
+  modal(`<h3>Edit wallet</h3>
+    <div class="edit-av">
+      <div class="drop" id="eAv" title="Click, drop or paste a picture">${preview()}</div>
+      <div><button class="btn small" id="ePick">Upload picture</button> <button class="btn small" id="eDel" ${w.avatar ? "" : "hidden"}>Remove</button>
+        <p class="hint">Click, drag a picture onto the circle, or paste one. It's cropped to a square.</p></div>
+    </div>
+    <input type="file" id="eFile" accept="image/*" hidden>
+    <label>Name</label><input class="field" id="eName" value="${esc(w.label)}" maxlength="60">
+    <p class="hint addr" style="cursor:default">${addr}</p>
+    <label>Name color</label>
+    <div class="ncolors" id="eColors">
+      <button type="button" class="sw def" data-c="" title="Theme default">Default</button>
+      ${NAME_COLORS.map(([c, t]) => `<button type="button" class="sw" data-c="${c}" title="${t}" style="background:${c}"></button>`).join("")}
+      <label class="custom" title="Any color">Custom <input type="color" id="eColor" value="${/^#/.test(w.nameColor || "") ? w.nameColor : "#ff66c4"}"></label>
+      <button type="button" class="sw rb" id="eRainbow" title="Animated rainbow name"><span class="rainbow">Rainbow</span></button>
+    </div>
+    <div class="npreview" id="eNamePrev"></div>
+    <div class="cat-head"><b>Anime pictures</b><span class="dim" id="catInfo"></span><div class="spacer"></div>
+      <button class="linkish" id="catMore" title="Check the Pinterest board for new pins">↻ Get new ones</button></div>
+    <div class="catalog" id="catGrid"><span class="dim">Loading pictures…</span></div>
+    <button class="linkish" id="catFill" style="margin-top:8px">🎲 Give every wallet that has no picture a random one</button>
+    <div class="row-end"><button class="btn" data-close>Cancel</button><button class="btn primary" id="eSave">Save</button></div>`, () => {
+    const take = async f => { try { img = await squareImage(f, 160); pick = null; markPick(); $("#eAv").innerHTML = preview(); $("#eDel").hidden = false; } catch (er) { alert(er.message); } };
+    $("#ePick").onclick = $("#eAv").onclick = () => $("#eFile").click();
+    $("#eFile").onchange = () => take($("#eFile").files[0]);
+    $("#eDel").onclick = () => { img = null; pick = null; markPick(); $("#eAv").innerHTML = preview(); $("#eDel").hidden = true; };
+    // catalog of anime pictures (from the Pinterest board)
+    let items = [];
+    const markPick = () => document.querySelectorAll("#catGrid img").forEach(x => x.classList.toggle("on", !!pick && x.dataset.id === pick.id));
+    const showCat = async refresh => {
+      try {
+        const c = await api("/api/avatar-catalog" + (refresh ? "?refresh=1" : "")); items = c.items;
+        $("#catInfo").textContent = `${items.length} from Pinterest`;
+        $("#catGrid").innerHTML = items.map(i => `<img src="${esc(i.thumb)}" data-id="${esc(i.id)}" loading="lazy" alt="" title="Use this picture">`).join("") || '<span class="dim">No pictures found.</span>';
+        markPick();
+      } catch (er) { $("#catGrid").innerHTML = `<span class="dim">${esc(er.message)}</span>`; }
+    };
+    $("#catGrid").onclick = ev => { const im = ev.target.closest("img[data-id]"); if (!im) return;
+      pick = items.find(i => i.id === im.dataset.id); img = undefined; markPick(); $("#eAv").innerHTML = preview(); $("#eDel").hidden = false; };
+    $("#catMore").onclick = () => { $("#catGrid").innerHTML = '<span class="dim">Checking Pinterest…</span>'; showCat(true); };
+    $("#catFill").onclick = async () => {
+      const empty = S.wallets.filter(x => !x.avatar); if (!items.length || !empty.length) return toast("Nothing to do", "Every wallet already has a picture");
+      const pool = items.slice().sort(() => Math.random() - .5);
+      $("#catFill").textContent = "Adding pictures…";
+      for (let i = 0; i < empty.length; i++) { try { await api("/api/wallets/avatar-from-catalog", {address: empty[i].address, id: pool[i % pool.length].id}); } catch {} }
+      closeModal(); await refresh(); toast("Pictures added", `${empty.length} wallets got a random anime picture`);
+    };
+    showCat(false);
+    const drop = $("#eAv");
+    drop.ondragover = ev => { ev.preventDefault(); drop.classList.add("over"); };
+    drop.ondragleave = () => drop.classList.remove("over");
+    drop.ondrop = ev => { ev.preventDefault(); drop.classList.remove("over"); take(ev.dataTransfer.files[0]); };
+    $("#modalBox").onpaste = ev => { const f = [...(ev.clipboardData?.files || [])].find(x => x.type.startsWith("image/")); if (f) { ev.preventDefault(); take(f); } };
+    const save = async () => {
+      try {
+        const n = $("#eName").value.trim();
+        if (n && n !== w.label) await api("/api/wallets/rename", {address: addr, label: n});
+        if (nColor !== (w.nameColor || "") || nFx !== (w.nameEffect || "")) await api("/api/wallets/namestyle", {address: addr, color: nColor, effect: nFx});
+        if (pick) await api("/api/wallets/avatar-from-catalog", {address: addr, id: pick.id});
+        else if (img !== undefined) await api("/api/wallets/avatar", {address: addr, image: img});
+        closeModal(); await refresh(); if (drawerAddr === addr) drawerHead(addr);
+      } catch (er) { alert(er.message); }
+    };
+    $("#eSave").onclick = save;
+    $("#eName").onkeydown = ev => { if (ev.key === "Enter") save(); };
+    // name color / rainbow
+    const showName = () => {
+      const fake = {nameColor: nColor, nameEffect: nFx};
+      $("#eNamePrev").innerHTML = `<span class="name${nameCls(fake)}" style="${nameSty(fake)}">${esc($("#eName").value.trim() || w.label)}</span> <span class="dim" style="font-weight:500;font-size:11px">preview</span>`;
+      document.querySelectorAll("#eColors .sw[data-c]").forEach(b => b.classList.toggle("on", !nFx && b.dataset.c === nColor));
+      $("#eRainbow").classList.toggle("on", nFx === "rainbow");
+    };
+    $("#eColors").onclick = ev => { const b = ev.target.closest(".sw[data-c]"); if (!b) return; nColor = b.dataset.c; nFx = ""; showName(); };
+    $("#eRainbow").onclick = () => { nFx = nFx === "rainbow" ? "" : "rainbow"; showName(); };
+    $("#eColor").oninput = () => { nColor = $("#eColor").value; nFx = ""; showName(); };
+    $("#eName").addEventListener("input", showName);
+    showName();
+    $("#eName").focus(); $("#eName").select();
+  });
+}
+
+$("#addBtn").onclick = () => modal(`<h3>Add wallet</h3>
+  <label>Hyperliquid address</label><input class="field" id="mAddr" placeholder="0x…">
+  <label>Name</label><input class="field" id="mName" placeholder="e.g. BTC shorter">
+  <div class="row-end"><button class="btn" data-close>Cancel</button><button class="btn primary" id="mSave">Add</button></div>`, () => {
+  $("#mSave").onclick = async () => { try { await api("/api/wallets/add", {address: $("#mAddr").value, label: $("#mName").value}); closeModal(); refresh(); } catch (e) { alert(e.message); } };
+  $("#mAddr").focus(); });
+$("#importBtn").onclick = () => modal(`<h3>Import wallets</h3>
+  <label>One per line: address, a space, then the name</label><textarea class="field" id="mText" rows="10" placeholder="0xabc… Whale one"></textarea>
+  <div class="row-end"><button class="btn" data-close>Cancel</button><button class="btn primary" id="mImp">Import</button></div>`, () => {
+  $("#mImp").onclick = async () => { const r = await api("/api/import", {text: $("#mText").value}); closeModal(); toast("Imported", r.added + " wallets"); refresh(); }; });
+$("#exportBtn").onclick = async () => { const txt = await api("/api/export"); const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([txt], {type:"text/plain"})); a.download = "perp-desk-wallets.txt"; a.click(); };
+
+// ---------- live ----------
+$("#lSearch").oninput = renderLive;
+document.querySelectorAll("#kindChips .chip").forEach(c => c.onclick = () => { kind = c.dataset.k;
+  document.querySelectorAll("#kindChips .chip").forEach(x => x.classList.toggle("on", x === c)); renderLive(); });
+function detail(e) {
+  if (e.kind === "CLOSED") return `was ${money(e.value)}` + (e.pnl != null ? `, realized ${money(e.pnl,1)}` : "");
+  if (e.kind === "ADDED" || e.kind === "CUT") return `${e.changePct > 0 ? "+" : ""}${Math.round(e.changePct)}% size, now ${money(e.value)}`;
+  return `${money(e.value)} at ${px(e.entry)}, ${e.lev}x` + (e.liq ? `, liq ${px(e.liq)}` : "");
+}
+function renderLive() {
+  const q = $("#lSearch").value.toLowerCase();
+  const rows = S.events.slice().reverse().filter(e => (!kind || e.kind === kind) && (!q || labelOf(e).toLowerCase().includes(q) || e.coin.toLowerCase().includes(q)));
+  $("#lBody").innerHTML = rows.map(e => `<tr>
+    <td class="dim">${ago(e.t, S.now)}</td>
+    <td><div class="who">${avatar(W(e.addr) || {address: e.addr, label: e.label}, 22)}<span class="name${nameCls(W(e.addr))}" style="${nameSty(W(e.addr))}" data-open="${e.addr}">${esc(labelOf(e))}</span></div></td>
+    <td><span class="pill ${e.kind}-${e.side}">${e.kind} ${e.side}</span></td>
+    <td>${coinLink(e.coin)}</td>
+    <td class="num">${money(marginOf(e))}</td>
+    <td class="num">${px(e.entry)}</td>
+    <td class="num dim">${e.lev ?? "–"}x</td>
+    <td class="num">${money(e.value)}</td>
+    <td class="num ${cls(e.pnl ?? e.upnl)}">${e.kind === "CLOSED" ? money(e.pnl ?? e.upnl, 1) : e.upnl != null ? money(e.upnl,1) : "–"}</td>
+    <td class="dim">${esc(detail(e))}</td>
+    <td style="text-align:right;white-space:nowrap">${["OPENED", "ADDED", "FLIPPED"].includes(e.kind) && e.entry ? `<button class="btn small primary" data-tail="${e.id}" title="Work out this position with your own margin">Tail ?</button> ` : ""}<button class="btn small" data-ev="${e.id}" title="Chart of this trade at ${esc(new Date(e.t * 1000).toLocaleString())}">📈 See trade</button></td></tr>`).join("") ||
+    `<tr><td colspan="11" class="empty">No trades yet. When a watched wallet opens or closes a position, it shows up here, with an on-screen alert.</td></tr>`;
+}
+
+// ---------- Tail? : the same trade with your own margin ----------
+let tailTimer = null;
+// logo buttons that open the coin on each site (Jupiter Perps only lists SOL, ETH and BTC)
+function tailSites(e) {
+  const name = e.coin.replace(/^.*:/, ""), base = /^k[A-Z]/.test(name) ? "1000" + name.slice(1) : name;
+  const side = e.side === "SHORT" ? "short" : "long";
+  const jup = ["SOL", "ETH", "BTC"].includes(base) ? `https://jup.ag/perps/${side}/${base}-${base}` : null;
+  const sites = [
+    ["jupiter", "Jupiter", jup, jup ? `Jupiter Perps: ${side} ${base}` : "Jupiter Perps only has SOL, ETH and BTC"],
+    ["axiom", "Axiom", "https://axiom.trade/perps", "Axiom Perps (opens the perps page; pick " + base + " there)"],
+    ["ourbit", "Ourbit", `https://futures.ourbit.com/exchange/${encodeURIComponent(base)}USDT?type=linear_swap`, `Ourbit: ${base}USDT perpetual`],
+  ];
+  return sites.map(([id, label, href, title]) => href
+    ? `<a class="btn site-btn" href="${esc(href)}" target="_blank" rel="noopener" title="${esc(title)}"><img src="/sitelogo/${id}" alt="">${label}</a>`
+    : `<span class="btn site-btn off" title="${esc(title)}"><img src="/sitelogo/${id}" alt="">${label}</span>`).join("");
+}
+function tailTrade(e) {
+  let margin = 500; try { margin = +localStorage.getItem("pd.tailMargin") || 500; } catch {}
+  let lev = Math.max(1, Math.round(e.lev || 10)), useNow = false, price = null, maxLev = null;
+  const dir = e.side === "LONG" ? 1 : -1, w = W(e.addr) || {address: e.addr, label: e.label};
+  modal(`<h3>Tail this trade?</h3>
+    <div class="tail-src"><div class="who">${avatar(w, 30)}<div><span class="name${nameCls(w)}" style="${nameSty(w)}">${esc(labelOf(e))}</span>
+      <div class="dim" style="font-size:11px">${e.kind.toLowerCase()} ${ago(e.t, S.now)} ago</div></div></div>
+      <div class="tail-their"><span class="pill ${e.side}">${e.side}</span> ${coinIcon(e.coin, 16)} <b>${esc(e.coin)}</b>
+        <span class="dim">at</span> <b class="mono">${px(e.entry)}</b> · <b class="mono">${e.lev}x</b> · ${money(e.value)} size · ${money(marginOf(e))} margin</div></div>
+    <div class="tail-in">
+      <label>Your margin ($)<input class="field" id="tM" type="number" min="1" step="any" value="${margin}"></label>
+      <label>Leverage<input class="field" id="tL" type="number" min="1" step="1" value="${lev}"></label>
+      <label>Entry<div class="chips" id="tEntry"><span class="chip on" data-x="theirs">Their entry ${px(e.entry)}</span><span class="chip" data-x="now">Price now <span id="tNow">…</span></span></div></label>
+    </div>
+    <div id="tOut"></div>
+    <p class="hint">Estimates for an isolated position, before funding. The liquidation price uses Hyperliquid's maintenance margin for this coin. Nothing is traded here.</p>
+    <div class="row-end tail-sites"><span class="dim">Open ${esc(e.coin)} on</span>${tailSites(e)}
+      <button class="btn primary" data-close>Done</button></div>`, () => {
+    const calc = () => {
+      margin = +$("#tM").value || 0; lev = Math.max(1, +$("#tL").value || 1);
+      try { localStorage.setItem("pd.tailMargin", margin); } catch {}
+      const entry = useNow && price ? price : e.entry, size = margin * lev, qty = entry ? size / entry : 0;
+      const mmr = maxLev ? 1 / (2 * maxLev) : 0.005;                       // maintenance margin rate
+      const liq = qty ? entry - dir * (margin - mmr * size) / qty / (1 - mmr * dir) : null;
+      const pnlNow = price && qty ? dir * qty * (price - entry) : null;
+      const fee = size * 0.00045 * 2;                                       // taker in + out
+      const tooHigh = maxLev && lev > maxLev;
+      const box = (label, val, cls = "") => `<div><span>${label}</span><b class="${cls}">${val}</b></div>`;
+      const moves = [-10, -5, -2, -1, 1, 2, 5, 10].map(m => {
+        const p = dir * size * m / 100, roe = margin ? p / margin * 100 : 0, liqd = roe <= -100 + mmr * lev * 100;
+        return `<div class="${liqd ? "liqd" : ""}"><span>${m > 0 ? "+" : ""}${m}% price</span><b class="${liqd ? "neg" : cls(p)}">${liqd ? "liquidated" : money(p, 1)}</b><i class="${cls(p)}">${liqd ? "" : (roe > 0 ? "+" : "") + roe.toFixed(0) + "%"}</i></div>`; }).join("");
+      $("#tOut").innerHTML = (tooHigh ? `<p class="neg" style="margin:4px 0 8px">${esc(e.coin)} allows at most ${maxLev}x on Hyperliquid.</p>` : "") +
+        `<div class="heat-sum tail-sum">${box("Your position", money(size))}${box("Coins", qty ? qty.toLocaleString(undefined, {maximumSignificantDigits: 5}) : "–")}
+          ${box("Entry", px(entry))}${box("Liquidation ≈", liq && liq > 0 ? px(liq) : "–", "neg")}
+          ${box(useNow ? "PnL now" : "PnL now (from their entry)", pnlNow == null ? "…" : money(pnlNow, 1) + ` <small>${margin ? (pnlNow / margin * 100 > 0 ? "+" : "") + (pnlNow / margin * 100).toFixed(1) + "%" : ""}</small>`, pnlNow == null ? "" : cls(pnlNow))}
+          ${box("Fees in + out ≈", money(fee))}${box("Vs. their size", e.value ? (size / e.value * 100).toFixed(size / e.value < .1 ? 2 : 1) + "%" : "–")}</div>
+        <h4 class="tail-h">If ${esc(e.coin)} moves from your entry</h4><div class="tail-moves">${moves}</div>`;
+    };
+    const getPrice = async () => {
+      if (!$("#tOut") || !$("#modal").classList.contains("open")) return clearInterval(tailTimer);   // window closed
+      try { const r = await api("/api/price?coin=" + encodeURIComponent(e.coin)); price = r.mid; maxLev = r.maxLev;
+        if ($("#tNow")) { $("#tNow").textContent = price ? px(price) : "n/a"; calc(); } } catch {}
+    };
+    $("#tM").oninput = $("#tL").oninput = calc;
+    $("#tEntry").onclick = ev => { const c = ev.target.closest("[data-x]"); if (!c) return; useNow = c.dataset.x === "now";
+      document.querySelectorAll("#tEntry .chip").forEach(x => x.classList.toggle("on", x === c)); calc(); };
+    calc(); getPrice(); clearInterval(tailTimer); tailTimer = setInterval(getPrice, 3000);
+    $("#tM").focus(); $("#tM").select();
+  });
+}
+
+// ---------- monitor ----------
+$("#mSearch").oninput = renderMonitor;
+let mSide = ""; try { mSide = localStorage.getItem("pd.side") || ""; } catch {}
+try { $("#mSort").value = localStorage.getItem("pd.msort") || "size"; } catch {}
+$("#mSort").onchange = () => { try { localStorage.setItem("pd.msort", $("#mSort").value); } catch {} renderMonitor(); };
+const markSide = () => document.querySelectorAll("#sideChips .chip").forEach(x => x.classList.toggle("on", x.dataset.side === mSide));
+markSide();
+document.querySelectorAll("#sideChips .chip").forEach(c => c.onclick = () => { mSide = c.dataset.side;
+  try { localStorage.setItem("pd.side", mSide); } catch {} markSide(); renderMonitor(); });
+const tinyWhen = p => { if (!p.opened) return '<span class="dim">–</span>';   // "11/29 9:37p"
+  const d = new Date(p.opened * 1000), h = d.getHours();
+  const txt = `${d.getMonth() + 1}/${d.getDate()} ${h % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")}${h < 12 ? "a" : "p"}`;
+  return `<span class="${p.openExact ? "" : "dim"}" title="${p.openExact ? "Opened " : "Opened before "}${esc(d.toLocaleString())}">${p.openExact ? "" : "&lt;"}${txt}</span>`; };
+const shortWhen = p => !p.opened ? '<span class="dim">–</span>'
+  : `<span class="${p.openExact ? "" : "dim"}" title="${p.openExact ? "Opened " : "Opened before "}${esc(new Date(p.opened * 1000).toLocaleString())}">${p.openExact ? "" : "&lt;"}${esc(new Date(p.opened * 1000).toLocaleString(undefined, {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}))}</span>`;
+$("#coinBar").addEventListener("wheel", e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); $("#coinBar").scrollLeft += e.deltaY; } }, {passive: false});
+function renderMonitor() {
+  const q = $("#mSearch").value.toLowerCase(), coins = {};
+  S.wallets.forEach(w => Object.entries(w.positions).forEach(([c,p]) => { if (!mSide || p.side === mSide) (coins[c] ||= []).push({w, p}); }));
+  const byOpened = $("#mSort").value === "opened";
+  const all = Object.entries(coins)
+    .map(([c, arr]) => ({c, arr: arr.sort((a,b) => byOpened ? (b.p.opened || 0) - (a.p.opened || 0) : b.p.value - a.p.value),
+      L: arr.filter(x => x.p.side === "LONG").reduce((s,x) => s + x.p.value, 0),
+      Sh: arr.filter(x => x.p.side === "SHORT").reduce((s,x) => s + x.p.value, 0),
+      newest: Math.max(0, ...arr.map(x => x.p.opened || 0))}))
+    .sort((a,b) => byOpened ? b.newest - a.newest : (b.L + b.Sh) - (a.L + a.Sh));
+  $("#coinBar").innerHTML = (all.length ? `<button class="coin-chip all ${mCoin ? "" : "on"}" data-coinpick="">All coins <span class="dim">${all.length}</span></button>` : "") +
+    all.map(x => `<button class="coin-chip ${mCoin === x.c ? "on" : ""}" data-coinpick="${esc(x.c)}" title="${esc(x.c)}: ${money(x.L)} long, ${money(x.Sh)} short">
+      ${coinIcon(x.c, 22)}${esc(x.c)}<span class="lean"><div style="width:${(x.L/(x.L+x.Sh||1)*100).toFixed(0)}%"></div></span><span class="dim">${x.arr.length}</span></button>`).join("");
+  const list = all.filter(x => (!mCoin || x.c === mCoin) && (!q || x.c.toLowerCase().includes(q)));
+  $("#mGrid").classList.toggle("single", !!mCoin);
+  $("#mGrid").innerHTML = list.map(({c, arr, L, Sh}) => `<div class="card">
+    <div class="coin-head"><h3>${coinIcon(c, 22)}${esc(c)}</h3><span class="dim">${arr.length} wallet${arr.length>1?"s":""}</span><div class="spacer"></div>
+      <span class="pos">${money(L)} long</span><span class="neg">${money(Sh)} short</span></div>
+    <div style="padding-top:10px"><div class="bar"><div style="width:${(L/(L+Sh||1)*100).toFixed(1)}%"></div></div></div>
+    <table class="mon"><thead><tr><th>Wallet</th><th>Side</th><th class="num">Margin</th><th class="num">Entry</th><th class="num">Lev</th><th class="num">Size</th><th class="num">PnL</th><th class="num">Liq</th><th>Opened</th><th></th></tr></thead><tbody>
+    ${arr.map(({w,p}) => `<tr><td><div class="who">${avatar(w, 20)}<span class="name${nameCls(w)}" style="${nameSty(w)}" data-open="${w.address}" title="${esc(w.label)}">${esc(w.label)}</span></div></td><td><span class="pill ${p.side}" title="${p.side}">${p.side[0]}</span></td>
+      <td class="num">${money(marginOf(p))}</td><td class="num">${px(p.entry)}</td><td class="num dim">${p.lev}x</td><td class="num">${money(p.value)}</td><td class="num ${cls(p.upnl)}">${money(p.upnl,1)}</td>
+      <td class="num dim">${px(p.liq)}</td><td>${tinyWhen(p)}</td>
+      <td><button class="btn small" data-trade="${w.address}|${esc(c)}" title="See trade">📈</button></td></tr>`).join("")}
+    </tbody></table></div>`).join("") ||
+    `<div class="empty card">${mCoin ? `No open ${esc(mCoin)} ${mSide ? mSide.toLowerCase() + "s" : "positions"} right now. <a href="#" data-coinpick="${esc(mCoin)}" style="color:var(--accent)">Show all coins</a>` : "No open positions right now."}</div>`;
+}
+
+// ---------- heatmap: what time traders trade ----------
+const TZH = Math.round(-new Date().getTimezoneOffset() / 60);       // hours to add to UTC for your local time
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const hourName = h => (h % 12 || 12) + (h < 12 ? " AM" : " PM");
+const hourShort = h => (h % 12 || 12) + (h < 12 ? "a" : "p");
+const toLocal = arr => { const out = new Array(168).fill(0); arr.forEach((v, i) => out[(i + TZH + 168) % 168] += v); return out; };
+const heatCache = {};   // addr -> {at, heat}
+let hMetric = "n", hTimer = null, hAddrs = [], heatWant = null;
+function heatColor(v, max) {   // the theme's accent, stronger where they trade more
+  if (!v || !max) return "var(--soft)";
+  return `color-mix(in srgb, var(--lime) ${Math.round(12 + 88 * Math.sqrt(v / max))}%, var(--soft))`;
+}
+document.querySelectorAll("#hMetric .chip").forEach(c => c.onclick = () => { hMetric = c.dataset.m;
+  document.querySelectorAll("#hMetric .chip").forEach(x => x.classList.toggle("on", x === c)); renderHeat(); });
+$("#hWho").onchange = () => loadHeat();
+async function loadHeat() {
+  const sel = $("#hWho"), keep = sel.value;
+  const lbOnly = lbRows.filter(x => !W(x.address));
+  const opts = `<option value="all">All tracked wallets</option><option value="lb">All Leaderboard traders (your last search)</option>` +
+    `<optgroup label="Your wallets">` + S.wallets.slice().sort((a, b) => a.label.localeCompare(b.label))
+      .map(w => `<option value="${w.address}">${esc(w.label)}</option>`).join("") + `</optgroup>` +
+    (lbOnly.length ? `<optgroup label="Leaderboard traders">` + lbOnly.map(x => `<option value="${x.address}">${esc(x.name || "HL " + short(x.address))}</option>`).join("") + `</optgroup>` : "");
+  if (sel.dataset.opts !== opts) {   // only rebuild when the wallet list changed (keeps an open dropdown open)
+    sel.innerHTML = opts; sel.dataset.opts = opts;
+    sel.value = [...sel.options].some(o => o.value === keep) ? keep : "all";
+  }
+  if (heatWant) { if ([...sel.options].some(o => o.value === heatWant)) sel.value = heatWant; heatWant = null; }   // clicked from the Leaderboard
+  clearTimeout(hTimer);
+  try {
+    const r = await api("/api/activity?address=" + sel.value);
+    Object.entries(r.wallets).forEach(([a, h]) => heatCache[a] = {at: Date.now(), heat: h});
+    hAddrs = r.addrs || [];
+    renderHeat(r);
+    if (r.pending && tab === "heat") hTimer = setTimeout(loadHeat, 8000);   // fill in as trade histories arrive
+  } catch (e) { $("#hInfo").textContent = e.message; }
+}
+function renderHeat(r) {
+  const who = $("#hWho").value, addrs = who === "all" ? S.wallets.map(w => w.address) : who === "lb" ? hAddrs : [who];
+  if (who === "lb" && !addrs.length) { $("#hSum").innerHTML = ""; $("#hBars").innerHTML = ""; $("#hBarLbl").innerHTML = "";
+    $("#hGrid").innerHTML = '<div class="empty" style="grid-column:1/-1">Run a search on the Leaderboard tab first, then come back here.</div>'; return; }
+  const have = addrs.filter(a => heatCache[a]);
+  const grid = new Array(168).fill(0), perWallet = {};
+  let orders = 0, from = Infinity, to = 0;
+  have.forEach(a => { const h = heatCache[a].heat, loc = toLocal(h[hMetric]); perWallet[a] = loc;
+    loc.forEach((v, i) => grid[i] += v); orders += h.orders; if (h.from) from = Math.min(from, h.from); if (h.to) to = Math.max(to, h.to); });
+  if (r) $("#hInfo").textContent = r.pending ? `Reading trade history: ${r.total - r.pending} of ${r.total} wallets done (about 6 seconds each)…` : "";
+  if (!have.length) { $("#hSum").innerHTML = ""; $("#hBars").innerHTML = ""; $("#hBarLbl").innerHTML = ""; $("#hGrid").innerHTML = '<div class="empty" style="grid-column:1/-1">Reading trade history…</div>'; return; }
+  const fmt = v => hMetric === "usd" ? money(v) : Math.round(v).toLocaleString();
+  const unit = hMetric === "usd" ? "volume" : "trades";
+  const hours = new Array(24).fill(0); grid.forEach((v, i) => hours[i % 24] += v);
+  const total = hours.reduce((s, v) => s + v, 0), hmax = Math.max(...hours), gmax = Math.max(...grid);
+  const top = hours.map((v, h) => [v, h]).sort((a, b) => b[0] - a[0]);
+  const top3 = new Set(top.slice(0, 3).map(x => x[1]));
+  const days = new Array(7).fill(0); grid.forEach((v, i) => days[Math.floor(i / 24)] += v);
+  const busyDay = days.indexOf(Math.max(...days)), quiet = top.slice(-1)[0][1];
+  const whoTop = h => Object.entries(perWallet).map(([a, loc]) => [a, DAYS.reduce((s, _, d) => s + loc[d * 24 + h], 0)])
+    .filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([a, v]) => `${(W(a) || {}).label || (lbMap[a] || {}).name || "HL " + short(a)}: ${fmt(v)}`).join("\n");
+  $("#hSum").innerHTML = `<div><span>Busiest hours (your time)</span><b>${top.slice(0, 3).map(x => hourName(x[1])).join(", ")}</b></div>
+    <div><span>Quietest hour</span><b>${hourName(quiet)}</b></div><div><span>Busiest day</span><b>${DAYS[busyDay]}</b></div>
+    <div><span>Based on</span><b>${orders.toLocaleString()} orders · ${have.length} wallet${have.length > 1 ? "s" : ""}</b></div>
+    <div><span>From</span><b>${from < Infinity ? new Date(from * 1000).toLocaleDateString(undefined, {month: "short", day: "numeric"}) + " – " + new Date(to * 1000).toLocaleDateString(undefined, {month: "short", day: "numeric"}) : "–"}</b></div>` +
+    (to - from < 3 * 86400 ? `<div style="border-color:var(--warn)"><span>Heads up</span><b style="color:var(--warn)">Only ${Math.max(1, Math.round((to - from) / 86400))} day${to - from < 1.5 * 86400 ? "" : "s"} of trades (they trade a lot), so day-of-week patterns don't mean much</b></div>` : "");
+  $("#hBars").innerHTML = hours.map((v, h) => `<div class="${top3.has(h) ? "top" : ""}" style="height:${(v / (hmax || 1) * 100).toFixed(1)}%"
+    title="${hourName(h)}–${hourName((h + 1) % 24)}: ${fmt(v)} ${unit} (${total ? Math.round(v / total * 100) : 0}%)${who === "all" || who === "lb" ? "\n" + whoTop(h) : ""}"></div>`).join("");
+  $("#hBarLbl").innerHTML = hours.map((_, h) => `<span>${h % 3 === 0 ? hourShort(h) : ""}</span>`).join("");
+  $("#hGrid").innerHTML = `<span></span>` + hours.map((_, h) => `<span class="h">${h % 3 === 0 ? hourShort(h) : ""}</span>`).join("") +
+    DAYS.map((d, di) => `<span class="d">${d}</span>` + hours.map((_, h) => { const v = grid[di * 24 + h];
+      return `<div class="c" style="background:${heatColor(v, gmax)}" title="${d} ${hourName(h)}: ${fmt(v)} ${unit}"></div>`; }).join("")).join("");
+}
+
+// ---------- leaderboard ----------
+$("#lbGo").onclick = loadLeaders;
+$("#lbStyle").onchange = loadLeaders;
+const STYLE = {scalper: ["Scalper", "var(--warn)"], day: ["Day trader", "var(--violet)"], swing: ["Swing", "var(--pink)"], position: ["Position", "var(--long)"]};
+const holdText = m => m == null ? "" : m < 60 ? Math.round(m) + "m" : m < 1440 ? (m / 60).toFixed(1) + "h" : (m / 1440).toFixed(1) + "d";
+function styleBadge(st) {
+  if (!st) return '<span class="dim" title="Working it out…">…</span>';
+  const s = STYLE[st.style]; if (!s) return '<span class="dim" title="Not enough trades to tell">–</span>';
+  return `<span class="pill" style="color:${s[1]}" title="Median hold ${holdText(st.holdMin)} · ${st.trips} closed trades · ${st.perDay}/day">${s[0]}</span> <span class="dim">${holdText(st.holdMin)}</span>`;
+}
+let lbTimer = null, lbRows = [];
+function miniHours(hoursUtc, st, addr) {   // 24 tiny squares, midnight to midnight in your time; brighter = trades more then
+  if (!hoursUtc) return '<span class="dim" title="Working it out…">…</span>';
+  const loc = new Array(24).fill(0); hoursUtc.forEach((v, h) => loc[(h + TZH + 24) % 24] += v);
+  const max = Math.max(...loc); if (!max) return '<span class="dim">–</span>';
+  const best = loc.indexOf(max);
+  return `<div class="mini-heat" data-heat="${addr || ""}" title="Busiest around ${hourName(best)} (your time). Click for their full heatmap.">${loc.map(v => `<i style="background:${heatColor(v, max)}"></i>`).join("")}</div>`;
+}
+$("#lbRefresh").onclick = async () => { await api("/api/leaderboard/refresh", {}); $("#lbInfo").textContent = "Downloading fresh data (about a minute)…"; setTimeout(loadLeaders, 60000); };
+async function loadLeaders() {
+  const p = new URLSearchParams({window: $("#lbWindow").value, minValue: $("#lbMinV").value, maxValue: $("#lbMaxV").value,
+    maxStart: $("#lbMaxS").value, minStart: $("#lbMaxS").value ? 1 : "", minPnl: $("#lbMinP").value, sort: $("#lbSort").value, limit: 300,
+    style: $("#lbStyle").value});
+  clearTimeout(lbTimer);
+  const r = await api("/api/leaderboard?" + p);
+  if (r.loading) { $("#lbInfo").textContent = "Loading the Hyperliquid leaderboard (first time takes about a minute)…"; lbTimer = setTimeout(loadLeaders, 5000); return; }
+  $("#lbInfo").textContent = `${r.count} traders match` + (r.pending ? ` · working out styles: ${r.shown - r.pending} of ${r.shown} done` : "") +
+    (r.fetched ? ` · data from ${ago(r.fetched)} ago` : "") + (r.error ? " · " + r.error : "");
+  if (r.pending) lbTimer = setTimeout(() => { if (tab === "leaders") loadLeaders(); }, 6000);   // fill in styles as they arrive
+  r.rows.forEach(x => lbMap[x.address] = x); lbRows = r.rows;
+  $("#lbBody").innerHTML = r.rows.map((x,i) => `<tr><td class="dim">${i+1}</td>
+    <td><div class="who">${avatar(W(x.address) || {address: x.address, label: x.name || "HL"}, 24)}<span class="addr" data-copy="${x.address}">${short(x.address)}</span> ${x.name ? "<b>"+esc(x.name)+"</b>" : ""}</div></td>
+    <td>${styleBadge(x.style)}</td><td>${miniHours(x.hours, x.style, x.address)}</td>
+    <td class="num">${money(x.value)}</td><td class="num ${cls(x.pnl)}">${money(x.pnl,1)}</td><td class="num ${cls(x.roi)}">${(x.roi*100).toFixed(1)}%</td>
+    <td class="num dim">${money(x.volume)}</td><td class="num">${money(x.estStart)}</td><td class="num">${x.growth ? x.growth.toFixed(1)+"x" : "–"}</td>
+    <td style="text-align:right">${x.tracked ? '<span class="dim">Tracking</span>' : `<button class="btn small primary" data-track="${x.address}" data-name="${esc(x.name)}">+ Track</button>`}
+      <a class="btn small" href="https://hyperdash.info/trader/${x.address}" target="_blank" rel="noopener">↗</a></td></tr>`).join("") ||
+    `<tr><td colspan="11" class="empty">${r.pending ? "No matches yet. Still working out trading styles…" : "No traders match these filters."}</td></tr>`;
+}
+
+// ---------- wallet drawer ----------
+$("#dClose").onclick = () => { $("#drawer").classList.remove("open"); drawerAddr = null; };
+$("#dEdit").onclick = () => drawerAddr && editWallet(drawerAddr);
+function drawerHead(addr) {
+  const w = W(addr);
+  $("#dAv").innerHTML = w ? avatar(w, 42, true) : avatar({address: addr, label: "?"}, 42);
+  $("#dName").textContent = w ? w.label : short(addr); $("#dName").className = "name" + nameCls(w); $("#dName").style.cssText = nameSty(w); $("#dEdit").hidden = !w;
+}
+async function openWallet(addr) {
+  drawerAddr = addr; drawerHead(addr);
+  $("#dAddr").textContent = addr; $("#dAddr").dataset.copy = addr;
+  $("#dDash").href = "https://hyperdash.info/trader/" + addr;
+  $("#dBody").innerHTML = '<div class="empty">Loading…</div>'; $("#drawer").classList.add("open");
+  const d = await api("/api/wallet?address=" + addr);
+  const pos = Object.entries(d.positions).sort((a,b) => b[1].value - a[1].value);
+  drawerPos = d.positions;
+  $("#dBody").innerHTML = `<h4>Account ${money(d.value)}</h4>
+    <h4>Open positions</h4><table class="mon"><thead><tr><th>Coin</th><th>Side</th><th class="num">Margin</th><th class="num">Entry</th><th class="num">Lev</th><th class="num">Size</th><th class="num">PnL</th><th>Opened</th><th></th></tr></thead><tbody>
+    ${pos.map(([c,p]) => `<tr><td>${coinLink(c)}</td><td><span class="pill ${p.side}">${p.side}</span></td><td class="num">${money(marginOf(p))}</td><td class="num">${px(p.entry)}</td><td class="num dim">${p.lev}x</td><td class="num">${money(p.value)}</td><td class="num ${cls(p.upnl)}">${money(p.upnl,1)}</td><td>${shortWhen(p)}</td><td><button class="btn small" data-trade="${addr}|${esc(c)}" title="See trade">📈</button></td></tr>`).join("") || '<tr><td colspan="9" class="empty">No open positions</td></tr>'}
+    </tbody></table>
+    <h4>Recent fills</h4><table class="mon"><thead><tr><th>When</th><th>Coin</th><th>Action</th><th class="num">Price</th><th class="num">Size $</th><th class="num">Closed PnL</th></tr></thead><tbody>
+    ${d.fills.map(f => { const v = Math.abs(parseFloat(f.sz) * parseFloat(f.px)), cp = parseFloat(f.closedPnl || 0);
+      return `<tr><td class="dim">${ago(f.time/1000)}</td><td>${coinLink(f.coin)}</td><td>${esc(f.dir || (f.side === "B" ? "Buy" : "Sell"))}</td><td class="num">${px(parseFloat(f.px))}</td><td class="num">${money(v)}</td><td class="num ${cls(cp)}">${cp ? money(cp,1) : "–"}</td></tr>`; }).join("") || '<tr><td colspan="6" class="empty">No recent fills</td></tr>'}
+    </tbody></table>`;
+}
+
+// ---------- settings ----------
+$("#toastBtn").onclick = async () => { await api("/api/settings", {toast: !S.settings.toast}); refresh(); };
+$("#settingsBtn").onclick = () => modal(`<h3>Settings</h3>
+  <label>Check every (seconds)</label><input class="field" id="sPoll" type="number" min="5" value="${S.settings.poll_seconds}">
+  <label>Ignore positions smaller than ($)</label><input class="field" id="sMin" type="number" value="${S.settings.min_position_usd}">
+  <label>Size change that counts as "added" or "cut" (%)</label><input class="field" id="sChg" type="number" value="${S.settings.min_change_pct}">
+  <label><input type="checkbox" id="sToast" ${S.settings.toast ? "checked" : ""}> Windows notifications (pop-up with sound, even when this page is closed)</label>
+  <p class="hint">Telegram pings: ${S.telegram ? "on" : "off. Add your bot token and chat ID to perp-pings/config.json to turn them on."}</p>
+  <p class="hint" id="sRemote">Other devices: checking Tailscale…</p>
+  <div class="row-end"><button class="btn" id="sTest">Test notification</button><button class="btn" data-close>Cancel</button><button class="btn primary" id="sSave">Save</button></div>`, () => {
+  api("/api/info").then(i => $("#sRemote").innerHTML = i.remoteUrl
+    ? `Other devices (signed in to your Tailscale): <a href="${esc(i.remoteUrl)}" style="color:var(--accent)">${esc(i.remoteUrl)}</a>. On iPhone, open it in Safari and tap Share, then Add to Home Screen.`
+    : "Other devices: Tailscale not detected on this PC.").catch(() => {});
+  $("#sTest").onclick = () => { api("/api/test-toast", {}); toast("Perp Desk: test", "In-page alert works", "LONG"); beep("LONG"); };
+  $("#sSave").onclick = async () => { await api("/api/settings", {poll_seconds: +$("#sPoll").value, min_position_usd: +$("#sMin").value, min_change_pct: +$("#sChg").value, toast: $("#sToast").checked}); closeModal(); refresh(); };
+});
+
+// ---------- theme (the same themes as tahj-desktop, from its themes.js) ----------
+const hasThemes = typeof THEMES !== "undefined";
+function themeChanged() {
+  if (!hasThemes) return;
+  const t = currentTheme();
+  document.querySelector('meta[name="theme-color"]').content = t.paper;
+  // the desktop app colors its window frame and start-up screen to match
+  if (window.chrome && window.chrome.webview) window.chrome.webview.postMessage(`theme:${t.bg}:${t.paper}:${t.ink}:${t.grey}:${t.lime}`);
+}
+$("#themeBtn").onclick = () => {
+  if (!hasThemes) return alert("Themes didn't load (themes.js is missing).");
+  const cur = currentTheme().id;
+  modal(`<h3>Theme</h3><p class="hint" style="margin:0 0 14px">The same themes as tahj-desktop. Perp Desk keeps its own choice on this device.</p>
+    <div class="theme-grid" role="radiogroup" aria-label="Theme">${THEMES.map(t => `
+      <button type="button" role="radio" class="theme-swatch" data-theme-id="${t.id}" aria-checked="${t.id === cur}"
+        style="--sw-bg:${t.bg};--sw-paper:${t.paper};--sw-ink:${t.ink};--sw-a:${t.lime};--sw-b:${t.pink};--sw-c:${t.violet}">
+        <span class="theme-sample" aria-hidden="true"><i></i><i></i><i></i><b>Aa</b></span><span class="theme-name">${esc(t.name)}</span></button>`).join("")}</div>
+    <div class="row-end"><button class="btn primary" data-close>Done</button></div>`, () => {
+    document.querySelectorAll(".theme-swatch").forEach(b => b.onclick = () => {
+      setTheme(b.dataset.themeId);
+      document.querySelectorAll(".theme-swatch").forEach(x => x.setAttribute("aria-checked", String(x === b)));
+      themeChanged();
+    });
+  });
+};
+if (hasThemes) addEventListener("storage", e => { if (e.key === THEME_KEY) themeChanged(); });
+themeChanged();
+
+// ---------- helpers ----------
+function modal(html, after) { $("#modalBox").onpaste = null; $("#modalBox").innerHTML = html; $("#modal").classList.add("open"); after && after(); }
+function closeModal() { $("#modal").classList.remove("open"); }
+$("#modal").addEventListener("click", e => { if (e.target.id === "modal" || e.target.hasAttribute("data-close")) closeModal(); });
+function toast(title, body, side, w) {
+  const el = document.createElement("div"); el.className = "toast " + (side || "");
+  el.innerHTML = (w ? avatar(w, 34) : "") + `<div><b>${esc(title)}</b><span class="dim">${esc(body || "")}</span></div>`;
+  $("#toasts").appendChild(el); setTimeout(() => el.remove(), 8000);
+}
+let actx;
+function beep(side) { try { actx ||= new AudioContext(); const o = actx.createOscillator(), g = actx.createGain();
+  o.frequency.value = side === "SHORT" ? 440 : 660; g.gain.value = .06; o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + .15); } catch {} }
+const setHdr = () => document.documentElement.style.setProperty("--hdr", $("#hdr").offsetHeight + "px");
+addEventListener("resize", setHdr); setHdr();
+
+// ---------- desktop app window (title bar buttons, drag, full screen) ----------
+const host = window.chrome && window.chrome.webview;
+let fullScreen = false;
+if (host) {
+  document.body.classList.add("app"); setHdr();
+  const post = m => host.postMessage(m);
+  let lastDown = 0;
+  $("#hdr").addEventListener("mousedown", e => {
+    if (e.button !== 0 || e.target.closest("button, a, input, select, nav")) return;
+    const now = Date.now();
+    if (now - lastDown < 400) { lastDown = 0; post("max"); return; }   // double-click = maximize / restore
+    lastDown = now; post("drag");
+  });
+  document.querySelectorAll("[data-win]").forEach(b => b.onclick = () => post(b.dataset.win));
+  host.addEventListener("message", e => { fullScreen = e.data === "fs"; document.body.classList.toggle("maxed", e.data === "max" || fullScreen); setHdr(); });
+  document.addEventListener("keydown", e => {
+    if (e.key === "F11") { e.preventDefault(); post("fullscreen"); }
+    else if (e.key === "Escape" && fullScreen && !$("#modal").classList.contains("open") && !$("#drawer").classList.contains("open")
+      && !$("#chartPanel").classList.contains("open")) post("fullscreen");
+  });
+  // thin strips along the window's edges: drag them to resize (Windows' own frame is gone)
+  [["t", 12], ["b", 15], ["l", 10], ["r", 11], ["tl", 13], ["tr", 14], ["bl", 16], ["br", 17]].forEach(([k, code]) => {
+    const z = document.createElement("div"); z.className = "rz rz-" + k;
+    z.addEventListener("mousedown", e => { if (e.button === 0) { e.preventDefault(); post("resize:" + code); } });
+    document.body.appendChild(z);
+  });
+  post("hello");
+}
+document.addEventListener("keydown", e => { if (e.key !== "Escape") return;
+  if ($("#modal").classList.contains("open")) return closeModal();
+  if ($("#chartPanel").classList.contains("open")) return closeChart();
+  $("#drawer").classList.remove("open"); drawerAddr = null; });
+</script>
+</body>
+</html>

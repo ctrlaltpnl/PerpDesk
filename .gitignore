@@ -1,0 +1,13 @@
+# Everything Perp Desk saves while it runs: tracked wallets' trades, pictures, caches
+data/
+
+# Built files (run build.ps1 to make them)
+Perp Desk.exe
+app/
+
+# Local settings and wallet lists, if someone keeps them inside this folder
+perp-pings/
+config.json
+wallets.txt
+*.log
+__pycache__/
