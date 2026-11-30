@@ -4,6 +4,7 @@
 A local Hyperliquid perps tracker for Windows: watch any wallets, get pinged when they open, close, add to, cut or
 flip positions, and dig into how they trade. It runs on your own PC, uses only Hyperliquid's public API and needs no
 account or API key.
+<img width="1920" height="1080" alt="image" src="https://github.com/user-attachments/assets/5e494b07-024f-451e-8214-0ece06caeaf5" />
 
 ## What's in it
 
