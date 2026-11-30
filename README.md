@@ -1,4 +1,5 @@
-# Perp Desk
+# Perp Desk <img width="139" height="47" alt="image" src="https://github.com/user-attachments/assets/8d35f75b-3b65-4cc2-a87d-fac3c8479fc5" />
+
 
 A local Hyperliquid perps tracker for Windows: watch any wallets, get pinged when they open, close, add to, cut or
 flip positions, and dig into how they trade. It runs on your own PC, uses only Hyperliquid's public API and needs no
