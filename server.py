@@ -46,7 +46,8 @@ LB_URL = "https://stats-data.hyperliquid.xyz/Mainnet/leaderboard"
 PORT = int(os.environ.get("PERP_DESK_PORT", "8787"))
 
 DEFAULTS = {"poll_seconds": 20, "min_position_usd": 5000, "min_change_pct": 25, "toast": True,
-            "telegram_bot_token": "", "telegram_chat_id": ""}
+            "telegram_bot_token": "", "telegram_chat_id": "",
+            "sound_long": "beep", "sound_short": "beep", "sound_volume": 0.6}
 
 lock = threading.RLock()
 wallets = {}        # addr -> label
@@ -194,19 +195,41 @@ $ErrorActionPreference = 'Stop'
 [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
 function Esc($s) { [System.Security.SecurityElement]::Escape($s) }
 $xml = New-Object Windows.Data.Xml.Dom.XmlDocument
-$xml.LoadXml("<toast><visual><binding template='ToastGeneric'><text>$(Esc $env:PP_TITLE)</text><text>$(Esc $env:PP_BODY)</text></binding></visual><audio src='ms-winsoundevent:Notification.Default'/></toast>")
+$xml.LoadXml("<toast><visual><binding template='ToastGeneric'><text>$(Esc $env:PP_TITLE)</text><text>$(Esc $env:PP_BODY)</text></binding></visual>$($env:PP_AUDIO)</toast>")
 $app = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($app).Show([Windows.UI.Notifications.ToastNotification]::new($xml))
 """
 
 
-def windows_toast(title, body):
+def windows_toast(title, body, silent=False):
+    """Windows notification. silent=True when an open Perp Desk window plays its own alert sound."""
     if os.name != "nt":
         return
-    env = dict(os.environ, PP_TITLE=title, PP_BODY=body)
+    audio = "<audio silent='true'/>" if silent else "<audio src='ms-winsoundevent:Notification.Default'/>"
+    env = dict(os.environ, PP_TITLE=title, PP_BODY=body, PP_AUDIO=audio)
     subprocess.Popen(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", TOAST_PS], env=env,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
+# ---------- alert sounds ----------
+# Built-in sounds are made in the page (beep, pop, ping, pistol). "windows" = the normal Windows notification sound,
+# "none" = silent, "file:<name>" = a sound file you uploaded (kept in data/sounds, never in git).
+SOUNDS = DATA / "sounds"
+SOUND_RE = re.compile(r"beep|pop|ping|pistol|windows|none|file:[A-Za-z0-9 _().-]{1,80}")
+SOUND_TYPES = {".mp3": "audio/mpeg", ".wav": "audio/wav", ".ogg": "audio/ogg", ".m4a": "audio/mp4"}
+last_local_poll = {"t": 0}   # when a Perp Desk page on this PC last asked for updates
+
+
+def page_plays_sound(cfg, side):
+    """True when an open Perp Desk window on this PC will play the alert sound itself (so the toast stays quiet)."""
+    choice = cfg.get("sound_long" if side == "LONG" else "sound_short", "beep")
+    return choice != "windows" and time.time() - last_local_poll["t"] < 15
+
+
+def sound_list():
+    SOUNDS.mkdir(exist_ok=True)
+    return sorted(p.name for p in SOUNDS.iterdir() if p.suffix.lower() in SOUND_TYPES)
 
 
 def telegram(cfg, text):
@@ -241,7 +264,7 @@ def emit(cfg, ev):
     print(time.strftime("%H:%M:%S"), title, "|", body, flush=True)
     if ev["addr"] not in muted:
         if cfg.get("toast"):
-            windows_toast(title, body)
+            windows_toast(title, body, silent=page_plays_sound(cfg, ev["side"]))
         telegram(cfg, f"{title}\n{body}")
 
 
@@ -396,14 +419,20 @@ def leaderboard_query(q):
     lb_last[:] = [x["address"] for x in out]
     for x in out:
         st = styles.get(x["address"])
-        x["style"] = {k: v for k, v in st.items() if k != "heat"} if st else None
+        x["style"] = {k: v for k, v in st.items() if k not in ("heat", "coins")} if st else None
+        x["coins"] = (st or {}).get("coins")      # share of their volume per coin
         if st and "heat" in st:   # orders per hour of the day (UTC), for the little heatmap in the row
             x["hours"] = [sum(st["heat"]["n"][d * 24 + h] for d in range(7)) for h in range(24)]
-        if not st or "heat" not in st or time.time() - st.get("at", 0) > STYLE_TTL:
+        if not st or "heat" not in st or "coins" not in st or time.time() - st.get("at", 0) > STYLE_TTL:
             pending += 1
             queue_style(x["address"])
     want = q.get("style", "")
-    matches = [x for x in out if not want or (x["style"] or {}).get("style") == want]
+    coin = q.get("coin", "")
+    min_share = float(q.get("minShare") or 0.2)   # "trades it most": at least 20% of their volume by default
+    matches = [x for x in out if (not want or (x["style"] or {}).get("style") == want)
+               and (not coin or (x["coins"] or {}).get(coin, 0) >= min_share)]
+    if coin:
+        matches.sort(key=lambda x: -(x["coins"] or {}).get(coin, 0))
     return {"loading": False, "count": len(matches), "shown": len(out), "pending": pending, "rows": matches,
             "fetched": lb_cache["fetched"], "error": lb_cache["error"]}
 
@@ -467,6 +496,17 @@ def trade_hours(fills):
             "from": min(times) / 1000 if times else None, "to": max(times) / 1000 if times else None}
 
 
+def coin_mix(fills):
+    """Share of their trading volume per coin (top 6), e.g. {"BTC": 0.64, "ETH": 0.2}."""
+    vol = {}
+    for f in fills:
+        if f["coin"].startswith("@") or "/" in f["coin"]:      # spot trades (e.g. @107, PURR/USDC): perps only here
+            continue
+        vol[f["coin"]] = vol.get(f["coin"], 0) + abs(float(f["sz"]) * float(f["px"]))
+    total = sum(vol.values()) or 1
+    return {c: round(v / total, 3) for c, v in sorted(vol.items(), key=lambda kv: -kv[1])[:6]}
+
+
 HEAT_TTL = 6 * 3600   # tracked wallets' trading hours are refreshed every 6 hours
 
 
@@ -488,6 +528,7 @@ def style_worker():
             fills = post({"type": "userFills", "user": addr})
             res = classify_fills(fills) or {"style": "", "holdMin": None, "trips": 0, "perDay": 0, "at": time.time()}
             res["heat"] = trade_hours(fills)
+            res["coins"] = coin_mix(fills)
             styles[addr] = res
             STYLES_FILE.write_text(json.dumps(styles), encoding="utf-8")
         except Exception:
@@ -495,7 +536,9 @@ def style_worker():
         finally:
             with style_cv:
                 style_queued.discard(addr)
-        time.sleep(1.1)   # stay well under Hyperliquid's rate limit
+        # a full trade history costs ~120 of Hyperliquid's 1200-per-minute budget; pacing at ~10 s leaves room
+        # for the live wallet checks and prices (going faster gets everything throttled)
+        time.sleep(9)
 
 
 # ---------- Tailscale ----------
@@ -638,6 +681,67 @@ def site_logo(name):
     return f.read_bytes(), (t.read_text() if t.exists() else "image/png")
 
 
+# ---------- every Hyperliquid market, for the Monitor tab ----------
+
+GROUPS_FILE = HERE / "assets" / "coin-groups.json"
+BUILDER_GROUP = "Stocks, indices & commodities"
+_markets = {"at": 0, "rows": [], "dexs": [], "dexs_at": 0}
+
+
+def coin_groups():
+    """{coin: group} from assets/coin-groups.json, plus the group order."""
+    raw = read_json(GROUPS_FILE, {})
+    order = [g for g in raw if not g.startswith("_")]
+    return {c: g for g in order for c in raw[g]}, order
+
+
+def all_markets():
+    """Every listed perp (main + builder markets) with price, 24h change, volume, funding and open interest.
+    Refreshed at most every 20 seconds."""
+    if time.time() - _markets["at"] < 20 and _markets["rows"]:
+        return _markets["rows"]
+    with _markets_lock:                                     # one build at a time; others wait and reuse it
+        if time.time() - _markets["at"] < 20 and _markets["rows"]:
+            return _markets["rows"]
+        return _build_markets()
+
+
+_markets_lock = threading.Lock()
+
+
+def _build_markets():
+    if time.time() - _markets["dexs_at"] > 3600 or not _markets["dexs"]:   # builder markets (xyz, para, io, ...)
+        try:
+            _markets.update(dexs=[d["name"] for d in post({"type": "perpDexs"}) if d], dexs_at=time.time())
+        except Exception:
+            pass
+    groups, _ = coin_groups()
+    by_dex = _markets.setdefault("by_dex", {})     # dex -> (fetched_at, rows); a failed call keeps the last good rows
+    for dex in [""] + _markets["dexs"]:
+        age = time.time() - by_dex.get(dex, (0, []))[0]
+        if age < (20 if dex == "" else 60):        # main perps every 20 s, builder markets every minute
+            continue
+        try:
+            meta, ctxs = post({"type": "metaAndAssetCtxs", "dex": dex} if dex else {"type": "metaAndAssetCtxs"}, retries=1)
+        except Exception:
+            continue
+        rows = []
+        for u, c in zip(meta.get("universe", []), ctxs):
+            if u.get("isDelisted"):
+                continue
+            px = float(c.get("markPx") or 0)
+            prev = float(c.get("prevDayPx") or 0)
+            rows.append({"coin": u["name"], "dex": dex, "px": px, "chg": (px / prev - 1) * 100 if prev else None,
+                         "vol": float(c.get("dayNtlVlm") or 0), "funding": float(c.get("funding") or 0),
+                         "oi": float(c.get("openInterest") or 0) * px, "maxLev": u.get("maxLeverage"),
+                         "group": BUILDER_GROUP if dex else groups.get(u["name"], "Other")})
+        by_dex[dex] = (time.time(), rows)
+    rows = [r for d in [""] + _markets["dexs"] for r in by_dex.get(d, (0, []))[1]]
+    if rows:
+        _markets.update(at=time.time(), rows=rows)
+    return _markets["rows"]
+
+
 # ---------- prices for the Tail calculator ----------
 
 _mids = {"at": 0, "data": {}}
@@ -718,7 +822,8 @@ def state_payload():
                        "style": {k: v for k, v in styles[a].items() if k != "heat"} if a in styles else None})
         cfg = load_config()
         return {"wallets": ws, "events": events[-300:], "status": dict(status),
-                "settings": {k: cfg[k] for k in ("poll_seconds", "min_position_usd", "min_change_pct", "toast")},
+                "settings": {k: cfg[k] for k in ("poll_seconds", "min_position_usd", "min_change_pct", "toast",
+                                                 "sound_long", "sound_short", "sound_volume")},
                 "telegram": bool(cfg.get("telegram_bot_token") and cfg.get("telegram_chat_id")), "now": time.time()}
 
 
@@ -769,7 +874,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(404, {"error": "no logo"}, cache="max-age=3600")
             return self.send(200, data, "image/svg+xml", cache="max-age=604800")
         if url.path == "/api/state":
+            if not (self.headers.get("Tailscale-User-Login") or self.headers.get("X-Forwarded-For")):
+                last_local_poll["t"] = time.time()
             return self.send(200, state_payload())
+        if url.path == "/api/sounds":
+            return self.send(200, {"files": sound_list()})
+        if url.path.startswith("/sounds/"):
+            name = urllib.parse.unquote(url.path[len("/sounds/"):])
+            if name not in sound_list():
+                return self.send(404, {"error": "no such sound"})
+            p = SOUNDS / name
+            return self.send(200, p.read_bytes(), SOUND_TYPES[p.suffix.lower()], cache="max-age=86400")
         if url.path == "/api/wallet":
             addr = q.get("address", "").lower()
             try:
@@ -788,6 +903,12 @@ class Handler(BaseHTTPRequestHandler):
             if not data:
                 return self.send(404, {"error": "no logo"}, cache="max-age=600")
             return self.send(200, data, ctype if ctype.startswith("image/") and "svg" not in ctype else "image/png", cache="max-age=604800")
+        if url.path == "/api/markets":
+            try:
+                _, order = coin_groups()
+                return self.send(200, {"markets": all_markets(), "groups": order + [g for g in (BUILDER_GROUP, "Other") if g not in order]})
+            except Exception as e:
+                return self.send(502, {"error": str(e)[:200]})
         if url.path == "/api/mids":
             try:
                 return self.send(200, all_mids())
@@ -934,6 +1055,11 @@ class Handler(BaseHTTPRequestHandler):
                         cfg[k] = max(1, float(b[k])) if k != "poll_seconds" else max(5, int(b[k]))
                 if "toast" in b:
                     cfg["toast"] = bool(b["toast"])
+                for k in ("sound_long", "sound_short"):
+                    if k in b and SOUND_RE.fullmatch(str(b[k])):
+                        cfg[k] = str(b[k])
+                if "sound_volume" in b:
+                    cfg["sound_volume"] = min(1.0, max(0.0, float(b["sound_volume"])))
                 save_config(cfg)
                 return self.send(200, {"ok": True})
             if path == "/api/shutdown":
@@ -943,8 +1069,30 @@ class Handler(BaseHTTPRequestHandler):
                 threading.Timer(0.3, lambda: os._exit(0)).start()
                 return self.send(200, {"ok": True})
             if path == "/api/test-toast":
-                windows_toast("Perp Desk: test", "If you can see and hear this, notifications work.")
+                windows_toast("Perp Desk: test", "If you can see this, notifications work.", silent=bool(b.get("silent")))
                 return self.send(200, {"ok": True})
+            if path == "/api/sounds/upload":
+                m = re.match(r"data:audio/[a-z0-9.+-]+;base64,(.+)$", b.get("data") or "", re.S)
+                stem = re.sub(r"[^A-Za-z0-9 _().-]", "", Path(b.get("name") or "").stem).strip()[:60] or "sound"
+                ext = Path(b.get("name") or "").suffix.lower()
+                if not m or ext not in SOUND_TYPES:
+                    return self.send(400, {"error": "Use an MP3, WAV, OGG or M4A file."})
+                raw = base64.b64decode(m.group(1))
+                if len(raw) > 3_000_000:
+                    return self.send(400, {"error": "That sound is too big (3 MB max)."})
+                SOUNDS.mkdir(exist_ok=True)
+                (SOUNDS / (stem + ext)).write_bytes(raw)
+                return self.send(200, {"ok": True, "name": stem + ext, "files": sound_list()})
+            if path == "/api/sounds/delete":
+                name = b.get("name") or ""
+                if name in sound_list():
+                    (SOUNDS / name).unlink()
+                cfg = load_config()                 # anything that used it goes back to the beep
+                for k in ("sound_long", "sound_short"):
+                    if cfg.get(k) == "file:" + name:
+                        cfg[k] = "beep"
+                save_config(cfg)
+                return self.send(200, {"ok": True, "files": sound_list()})
             if path == "/api/leaderboard/refresh":
                 threading.Thread(target=load_leaderboard, kwargs={"force": True}, daemon=True).start()
                 return self.send(200, {"ok": True})
@@ -964,6 +1112,7 @@ def main():
         if st.get("style") and not st.get("trips") and (st.get("holdMin") or 0) < 1440:
             st["style"] = ""
     threading.Thread(target=style_worker, daemon=True).start()
+    threading.Thread(target=all_markets, daemon=True).start()      # warm the Monitor's coin list
     for a in list(wallets):          # tracked wallets first, so the Heatmap is ready soon after start
         st = styles.get(a)
         if not st or "heat" not in st or time.time() - st.get("at", 0) > HEAT_TTL:

@@ -1,0 +1,10 @@
+{
+  "_note": "Coin groups for the Monitor tab, in display order. Edit freely: move a coin to another list or add a new group. Coins not listed go to Other; builder markets (names with a colon, like xyz:TSLA) go to Stocks, indices & commodities.",
+  "Majors": ["BTC", "ETH", "SOL", "BNB", "XRP", "HYPE"],
+  "Layer 1s & 2s": ["ADA", "AVAX", "DOT", "NEAR", "APT", "SUI", "SEI", "TIA", "ATOM", "TRX", "LTC", "BCH", "BSV", "ETC", "XLM", "ALGO", "HBAR", "ICP", "KAS", "FIL", "STX", "INJ", "CFX", "MINA", "POLYX", "NEO", "GAS", "ZEN", "IOTA", "CELO", "ARB", "OP", "STRK", "ZK", "MNT", "IMX", "POL", "MANTA", "ALT", "ZETA", "DYM", "SAGA", "MERL", "MOVE", "S", "BERA", "INIT", "SOPH", "XPL", "LINEA", "HEMI", "MON", "MEGA", "BABY", "FOGO", "0G", "CC", "AZTEC", "ZEC", "XMR", "DASH", "kLUNC"],
+  "DeFi": ["LINK", "UNI", "AAVE", "CRV", "LDO", "MKR", "SKY", "COMP", "SNX", "GMX", "DYDX", "PENDLE", "PYTH", "JUP", "JTO", "SUSHI", "CAKE", "RUNE", "ZRO", "ENS", "UMA", "ONDO", "W", "ETHFI", "ENA", "EIGEN", "REZ", "TNSR", "MORPHO", "USUAL", "LAYER", "RESOLV", "SYRUP", "WLFI", "ASTER", "AVNT", "STBL", "APEX", "AERO", "STABLE", "LIT", "MET", "TRB", "RSR", "PUMP", "2Z", "PROVE"],
+  "AI": ["TAO", "FET", "RENDER", "WLD", "AR", "IO", "GRASS", "VIRTUAL", "AIXBT", "GRIFFAIN", "KAITO", "VVV", "NIL", "BIO"],
+  "Memes": ["DOGE", "kPEPE", "kSHIB", "kBONK", "kFLOKI", "kNEIRO", "WIF", "POPCAT", "BRETT", "TURBO", "MEME", "BOME", "PEOPLE", "APE", "GOAT", "MOODENG", "PNUT", "PENGU", "FARTCOIN", "SPX", "TRUMP", "MELANIA", "PURR", "USELESS", "CASHCAT", "CHIP"],
+  "Gaming & NFT": ["GALA", "SAND", "AXS", "YGG", "BIGTIME", "BLUR", "GMT", "SUPER", "ACE", "XAI", "ANIME", "HMSTR", "NOT", "ME", "PONS", "ORDI"],
+  "Stocks, indices & commodities": ["PAXG"]
+}

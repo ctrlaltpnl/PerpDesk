@@ -208,6 +208,40 @@ table.mon td, #tab-wallets td { font-size: 12px; }
 .site-btn img { width: 20px; height: 20px; border: 1px solid #000; background: #fff; object-fit: contain; }
 .site-btn.off { opacity: .4; cursor: not-allowed; }
 .site-btn.off:hover { background: var(--soft); color: var(--ink); }
+.snd-grid { display: grid; grid-template-columns: 1fr 1fr 140px; gap: 4px 12px; }
+.snd-grid label { margin-top: 2px !important; }
+.snd-row { display: flex; gap: 6px; margin-top: 4px; }
+.snd-row select { flex: 1; min-width: 0; }
+.snd-grid input[type=range] { width: 100%; margin-top: 10px; accent-color: var(--lime); }
+.snd-files { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; font: 500 11px var(--mono); }
+.snd-file { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 7px; background: var(--soft); border: 1px solid #000; color: var(--ink); }
+.snd-file button { background: none; border: 0; color: var(--grey); cursor: pointer; padding: 0 2px; }
+.snd-file button:hover { color: var(--pink); }
+.mix { display: inline-flex; gap: 8px; font: 500 11px var(--mono); white-space: nowrap; }
+.mix > span { display: inline-flex; align-items: center; gap: 3px; }
+.mix > span.on { color: var(--lime); }
+.mix b { font-weight: 700; }
+/* Monitor: groups of coins by type, foldable */
+.mchk { display: inline-flex; align-items: center; gap: 5px; font: 700 11px var(--mono); cursor: pointer; }
+.mchk input { accent-color: var(--lime); }
+.mgroup { margin-bottom: 16px; }
+.mgroup .grid { align-items: start; }   /* a folded card stays short instead of matching its neighbour */
+.mg-head { display: flex; align-items: center; gap: 10px; padding: 7px 12px; margin-bottom: 10px; cursor: pointer; user-select: none;
+  background: var(--soft); border: 2px solid #000; box-shadow: 3px 3px 0 #000; }
+.mg-head h3 { margin: 0; font: 800 13px var(--display); letter-spacing: .6px; color: var(--lime); text-transform: uppercase; }
+.mg-head .pos, .mg-head .neg { font: 700 12px var(--mono); }
+.mg-head:hover { outline: 2px solid var(--pink); }
+.mgroup.shut .mg-head { margin-bottom: 0; }
+.caret { font: 700 12px var(--mono); color: var(--grey); width: 12px; flex: none; }
+.coin-head[data-ctoggle] { cursor: pointer; user-select: none; }
+.coin-head[data-ctoggle]:hover h3 { color: var(--lime); }
+.card.shut .coin-head { border-bottom: 0; }
+.coin-px { font-size: 12px; }
+.coin-head .coin-px + span { font: 600 11px var(--mono); }
+.mkt-card { margin-top: 12px; }
+table.mkt th, table.mkt td { padding: 6px 10px; font-size: 12px; }
+table.mkt td .coin { font-size: 12px; }
+.dex { font: 600 9px var(--mono); color: var(--grey); border: 1px solid var(--line); padding: 0 4px; vertical-align: middle; }
 .npreview { margin-top: 8px; padding: 8px 10px; background: var(--bg); border: 2px solid var(--line); font-weight: 700; }
 .who { display: flex; align-items: center; gap: 8px; }
 .av { border-radius: 50%; object-fit: cover; flex: none; display: inline-flex; align-items: center; justify-content: center;
@@ -368,9 +402,11 @@ table.mon td .btn.small { padding: 1px 6px; }
         <span class="chip on" data-side="">Both</span><span class="chip" data-side="LONG">Longs</span><span class="chip" data-side="SHORT">Shorts</span>
       </div>
       <select id="mSort" title="Order of coins and positions"><option value="size">Sort: biggest</option><option value="opened">Sort: latest opened</option></select>
-      <span class="dim" id="mInfo">Every open position across your wallets, grouped by coin. Click a coin above to see only its positions.</span>
+      <label class="dim mchk"><input type="checkbox" id="mEmpty" checked> Coins with no positions</label>
+      <button class="btn small" id="mCollapse">Collapse all</button><button class="btn small" id="mExpand">Expand all</button>
+      <span class="dim" id="mInfo"></span>
     </div>
-    <div class="grid" id="mGrid"></div>
+    <div id="mGroups"></div>
   </section>
 
   <!-- Heatmap: when traders trade -->
@@ -404,6 +440,7 @@ table.mon td .btn.small { padding: 1px 6px; }
       <input id="lbMaxS" type="number" placeholder="any" value="250000" style="width:110px" title="Maximum estimated starting money">
       <span class="dim">PnL at least $</span>
       <input id="lbMinP" type="number" placeholder="any" value="0" style="width:100px" title="Minimum PnL in the chosen window">
+      <select id="lbCoin" title="Only traders who put at least 20% of their trading into this coin"><option value="">All coins</option></select>
       <select id="lbStyle" title="Trading style, from each trader's real trades (median time they hold a position)">
         <option value="">All styles</option><option value="scalper">Scalpers (under 1h)</option><option value="day">Day traders (1h–1d)</option>
         <option value="swing">Swing traders (1d–2w)</option><option value="position">Position traders (2w+)</option></select>
@@ -413,11 +450,11 @@ table.mon td .btn.small { padding: 1px 6px; }
       <span class="dim" id="lbInfo"></span>
     </div>
     <div class="card"><table>
-      <thead><tr><th>#</th><th>Trader</th><th title="Median time they hold a position">Style</th><th title="What time of day they usually trade (your time, midnight to midnight)">Trades at</th><th class="num">Account</th><th class="num">PnL</th><th class="num">ROI</th><th class="num">Volume</th><th class="num">Est. start</th><th class="num">Growth</th><th></th></tr></thead>
+      <thead><tr><th>#</th><th>Trader</th><th title="Median time they hold a position">Style</th><th title="What time of day they usually trade (your time, midnight to midnight)">Trades at</th><th title="Coins they trade most, by share of their volume (last 2,000 trades)">Trades most</th><th class="num">Account</th><th class="num">PnL</th><th class="num">ROI</th><th class="num">Volume</th><th class="num">Est. start</th><th class="num">Growth</th><th></th></tr></thead>
       <tbody id="lbBody"></tbody>
     </table></div>
     <p class="hint">Est. start = account value minus all-time PnL. Deposits and withdrawals make it rough.
-      Style = how long they usually hold a position, from their last 2,000 trades. Worked out in the background at about 6 seconds per trader (Hyperliquid's limit), then saved for 3 days.</p>
+      Style = how long they usually hold a position, from their last 2,000 trades. Worked out in the background at about 10 seconds per trader (Hyperliquid's limit), then saved for 3 days.</p>
   </section>
 </main>
 
@@ -631,6 +668,7 @@ function showTab(name) {
   if (tab === "leaders") loadLeaders();
   if (tab === "heat") loadHeat();
   if (tab === "live") loadMids().then(render);
+  if (tab === "monitor") loadMarkets().then(render);
   render();
 }
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
@@ -639,6 +677,7 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => showTab(b
 async function refresh() {
   try { S = await api("/api/state"); } catch (e) { $("#status").innerHTML = '<span class="neg">Server not reachable</span>'; return; }
   if (tab === "live") await loadMids();   // current prices for the Live Trades PnL
+  if (tab === "monitor") await loadMarkets();   // every Hyperliquid coin (refreshed every 15 s)
   const evs = S.events;
   if (lastEventId !== null) {
     const fresh = evs.filter(e => e.id > lastEventId);
@@ -957,6 +996,26 @@ const tinyWhen = p => { if (!p.opened) return '<span class="dim">–</span>';   
   return `<span class="${p.openExact ? "" : "dim"}" title="${p.openExact ? "Opened " : "Opened before "}${esc(d.toLocaleString())}">${p.openExact ? "" : "&lt;"}${txt}</span>`; };
 const shortWhen = p => !p.opened ? '<span class="dim">–</span>'
   : `<span class="${p.openExact ? "" : "dim"}" title="${p.openExact ? "Opened " : "Opened before "}${esc(new Date(p.opened * 1000).toLocaleString())}">${p.openExact ? "" : "&lt;"}${esc(new Date(p.opened * 1000).toLocaleString(undefined, {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}))}</span>`;
+// every Hyperliquid market (price, 24h, volume, funding, OI, group) and what's folded
+let markets = [], mGroups = [], mktMap = {}, marketsAt = 0;
+async function loadMarkets() {
+  if (Date.now() - marketsAt < 15000 && markets.length) return;
+  try { const r = await api("/api/markets"); markets = r.markets; mGroups = r.groups; marketsAt = Date.now();
+    mktMap = Object.fromEntries(markets.map(m => [m.coin, m])); } catch {}
+}
+const loadSet = k => { try { return new Set(JSON.parse(localStorage.getItem(k) || "[]")); } catch { return new Set(); } };
+const saveSet = (k, s) => { try { localStorage.setItem(k, JSON.stringify([...s])); } catch {} };
+let collapsedGroups = loadSet("pd.cgroups"), collapsedCoins = loadSet("pd.ccoins");
+try { $("#mEmpty").checked = localStorage.getItem("pd.mempty") !== "0"; } catch {}
+$("#mEmpty").onchange = () => { try { localStorage.setItem("pd.mempty", $("#mEmpty").checked ? "1" : "0"); } catch {} renderMonitor(); };
+$("#mGroups").addEventListener("click", e => {
+  if (e.target.closest("button, a, .name, .coin, input")) return;     // clicks on links/buttons inside a header do their own thing
+  const g = e.target.closest("[data-gtoggle]"), c = e.target.closest("[data-ctoggle]");
+  if (g) { const k = g.dataset.gtoggle; collapsedGroups.has(k) ? collapsedGroups.delete(k) : collapsedGroups.add(k); saveSet("pd.cgroups", collapsedGroups); renderMonitor(); }
+  else if (c) { const k = c.dataset.ctoggle; collapsedCoins.has(k) ? collapsedCoins.delete(k) : collapsedCoins.add(k); saveSet("pd.ccoins", collapsedCoins); renderMonitor(); }
+});
+$("#mCollapse").onclick = () => { collapsedGroups = new Set(mGroups.length ? mGroups : []); saveSet("pd.cgroups", collapsedGroups); renderMonitor(); };
+$("#mExpand").onclick = () => { collapsedGroups.clear(); collapsedCoins.clear(); saveSet("pd.cgroups", collapsedGroups); saveSet("pd.ccoins", collapsedCoins); renderMonitor(); };
 $("#coinBar").addEventListener("wheel", e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); $("#coinBar").scrollLeft += e.deltaY; } }, {passive: false});
 function renderMonitor() {
   const q = $("#mSearch").value.toLowerCase(), coins = {};
@@ -971,19 +1030,60 @@ function renderMonitor() {
   $("#coinBar").innerHTML = (all.length ? `<button class="coin-chip all ${mCoin ? "" : "on"}" data-coinpick="">All coins <span class="dim">${all.length}</span></button>` : "") +
     all.map(x => `<button class="coin-chip ${mCoin === x.c ? "on" : ""}" data-coinpick="${esc(x.c)}" title="${esc(x.c)}: ${money(x.L)} long, ${money(x.Sh)} short">
       ${coinIcon(x.c, 22)}${esc(x.c)}<span class="lean"><div style="width:${(x.L/(x.L+x.Sh||1)*100).toFixed(0)}%"></div></span><span class="dim">${x.arr.length}</span></button>`).join("");
-  const list = all.filter(x => (!mCoin || x.c === mCoin) && (!q || x.c.toLowerCase().includes(q)));
-  $("#mGrid").classList.toggle("single", !!mCoin);
-  $("#mGrid").innerHTML = list.map(({c, arr, L, Sh}) => `<div class="card">
-    <div class="coin-head"><h3>${coinIcon(c, 22)}${esc(c)}</h3><span class="dim">${arr.length} wallet${arr.length>1?"s":""}</span><div class="spacer"></div>
+  const held = Object.fromEntries(all.map(x => [x.c, x]));
+  const mk = c => mktMap[c];
+  const chgCell = m => m && m.chg != null ? `<span class="${cls(m.chg)}">${m.chg > 0 ? "+" : ""}${m.chg.toFixed(2)}%</span>` : '<span class="dim">–</span>';
+  const priceBit = c => { const m = mk(c); return m ? `<span class="mono coin-px">${px(m.px)}</span> ${chgCell(m)}` : ""; };
+  // a coin your wallets hold: card with its positions (click the header to fold it away)
+  const card = ({c, arr, L, Sh}) => { const shut = collapsedCoins.has(c);
+    return `<div class="card${shut ? " shut" : ""}">
+    <div class="coin-head" data-ctoggle="${esc(c)}" title="Click to ${shut ? "open" : "fold"}"><span class="caret">${shut ? "▸" : "▾"}</span><h3>${coinIcon(c, 22)}${esc(c)}</h3>${priceBit(c)}<span class="dim">${arr.length} wallet${arr.length>1?"s":""}</span><div class="spacer"></div>
       <span class="pos">${money(L)} long</span><span class="neg">${money(Sh)} short</span></div>
-    <div style="padding-top:10px"><div class="bar"><div style="width:${(L/(L+Sh||1)*100).toFixed(1)}%"></div></div></div>
+    ${shut ? "" : `<div style="padding-top:10px"><div class="bar"><div style="width:${(L/(L+Sh||1)*100).toFixed(1)}%"></div></div></div>
     <table class="mon"><thead><tr><th>Wallet</th><th>Side</th><th class="num">Margin</th><th class="num">Entry</th><th class="num">Lev</th><th class="num">Size</th><th class="num">PnL</th><th class="num">Liq</th><th>Opened</th><th></th></tr></thead><tbody>
     ${arr.map(({w,p}) => `<tr><td><div class="who">${avatar(w, 20)}<span class="name${nameCls(w)}" style="${nameSty(w)}" data-open="${w.address}" title="${esc(w.label)}">${esc(w.label)}</span></div></td><td><span class="pill ${p.side}" title="${p.side}">${p.side[0]}</span></td>
       <td class="num">${money(marginOf(p))}</td><td class="num">${px(p.entry)}</td><td class="num dim">${p.lev}x</td><td class="num">${money(p.value)}</td><td class="num ${cls(p.upnl)}">${money(p.upnl,1)}</td>
       <td class="num dim">${px(p.liq)}</td><td>${tinyWhen(p)}</td>
       <td><button class="btn small" data-trade="${w.address}|${esc(c)}" title="See trade">📈</button></td></tr>`).join("")}
-    </tbody></table></div>`).join("") ||
-    `<div class="empty card">${mCoin ? `No open ${esc(mCoin)} ${mSide ? mSide.toLowerCase() + "s" : "positions"} right now. <a href="#" data-coinpick="${esc(mCoin)}" style="color:var(--accent)">Show all coins</a>` : "No open positions right now."}</div>`;
+    </tbody></table>`}</div>`; };
+  // coins nobody you watch holds: one compact market row each
+  const emptyTable = list => list.length ? `<div class="card mkt-card"><table class="mkt"><thead><tr><th>Coin</th><th class="num">Price</th><th class="num">24h</th><th class="num">Volume 24h</th>
+      <th class="num" title="Funding paid each hour (yearly rate in the tooltip)">Funding / h</th><th class="num">Open interest</th><th class="num">Max lev</th></tr></thead><tbody>
+    ${list.map(m => `<tr><td>${coinLink(m.coin, 16)}${m.dex ? ` <span class="dex">${esc(m.dex)}</span>` : ""}</td><td class="num">${px(m.px)}</td><td class="num">${chgCell(m)}</td>
+      <td class="num dim">${money(m.vol)}</td><td class="num ${cls(m.funding)}" title="${(m.funding * 24 * 365 * 100).toFixed(1)}% a year">${(m.funding * 100).toFixed(4)}%</td>
+      <td class="num dim">${money(m.oi)}</td><td class="num dim">${m.maxLev ? m.maxLev + "x" : "–"}</td></tr>`).join("")}</tbody></table></div>` : "";
+  const match = c => !q || c.toLowerCase().includes(q);
+  // one coin picked from the bar: just that coin
+  if (mCoin) {
+    const h = held[mCoin], m = mk(mCoin);
+    $("#mGroups").innerHTML = `<div class="grid single">${h ? card(h) : `<div class="empty card">No open ${esc(mCoin)} ${mSide ? mSide.toLowerCase() + "s" : "positions"} from your wallets right now.</div>`}</div>` +
+      (m && !h ? emptyTable([m]) : "") + `<p class="hint"><a href="#" data-coinpick="${esc(mCoin)}" style="color:var(--accent)">← Show all coins</a></p>`;
+    $("#mInfo").textContent = ""; return;
+  }
+  // the full coin list isn't here yet: show your positions for now
+  if (!markets.length) {
+    $("#mGroups").innerHTML = `<p class="hint" style="margin:0 0 10px">Loading every Hyperliquid coin…</p><div class="grid">${all.filter(x => match(x.c)).map(card).join("")}</div>`;
+    $("#mInfo").textContent = ""; return;
+  }
+  // grouped by type: Majors, Layer 1s & 2s, DeFi, AI, Memes, Gaming & NFT, Stocks..., Other
+  const groupOf = c => (mk(c) && mk(c).group) || (c.includes(":") ? "Stocks, indices & commodities" : "Other");
+  const order = mGroups.length ? mGroups : ["Majors", "Layer 1s & 2s", "DeFi", "AI", "Memes", "Gaming & NFT", "Stocks, indices & commodities", "Other"];
+  const showEmpty = $("#mEmpty").checked;
+  let shownCoins = 0;
+  $("#mGroups").innerHTML = order.map(g => {
+    const cards = all.filter(x => groupOf(x.c) === g && match(x.c));
+    const empties = showEmpty ? markets.filter(m => m.group === g && !held[m.coin] && match(m.coin)).sort((a, b) => b.vol - a.vol) : [];
+    if (!cards.length && !empties.length) return "";
+    shownCoins += cards.length + empties.length;
+    const shut = collapsedGroups.has(g) && !q;
+    const L = cards.reduce((s, x) => s + x.L, 0), Sh = cards.reduce((s, x) => s + x.Sh, 0);
+    return `<section class="mgroup${shut ? " shut" : ""}">
+      <div class="mg-head" data-gtoggle="${esc(g)}"><span class="caret">${shut ? "▸" : "▾"}</span><h3>${esc(g)}</h3>
+        <span class="dim">${cards.length + (showEmpty ? empties.length : 0)} coin${cards.length + empties.length === 1 ? "" : "s"}${cards.length ? ` · ${cards.length} with positions` : ""}</span><div class="spacer"></div>
+        ${cards.length ? `<span class="pos">${money(L)} long</span><span class="neg">${money(Sh)} short</span>` : ""}</div>
+      ${shut ? "" : `${cards.length ? `<div class="grid">${cards.map(card).join("")}</div>` : ""}${emptyTable(empties)}`}</section>`;
+  }).join("") || `<div class="empty card">${markets.length || all.length ? "No coins match." : "Loading Hyperliquid's coins…"}</div>`;
+  $("#mInfo").textContent = `${markets.length ? markets.length + " Hyperliquid markets" : ""}${q ? ` · ${shownCoins} match` : ""} · click a group or coin header to fold it`;
 }
 
 // ---------- heatmap: what time traders trade ----------
@@ -1031,7 +1131,7 @@ function renderHeat(r) {
   let orders = 0, from = Infinity, to = 0;
   have.forEach(a => { const h = heatCache[a].heat, loc = toLocal(h[hMetric]); perWallet[a] = loc;
     loc.forEach((v, i) => grid[i] += v); orders += h.orders; if (h.from) from = Math.min(from, h.from); if (h.to) to = Math.max(to, h.to); });
-  if (r) $("#hInfo").textContent = r.pending ? `Reading trade history: ${r.total - r.pending} of ${r.total} wallets done (about 6 seconds each)…` : "";
+  if (r) $("#hInfo").textContent = r.pending ? `Reading trade history: ${r.total - r.pending} of ${r.total} wallets done (about 10 seconds each)…` : "";
   if (!have.length) { $("#hSum").innerHTML = ""; $("#hBars").innerHTML = ""; $("#hBarLbl").innerHTML = ""; $("#hGrid").innerHTML = '<div class="empty" style="grid-column:1/-1">Reading trade history…</div>'; return; }
   const fmt = v => hMetric === "usd" ? money(v) : Math.round(v).toLocaleString();
   const unit = hMetric === "usd" ? "volume" : "trades";
@@ -1074,12 +1174,27 @@ function miniHours(hoursUtc, st, addr) {   // 24 tiny squares, midnight to midni
   const best = loc.indexOf(max);
   return `<div class="mini-heat" data-heat="${addr || ""}" title="Busiest around ${hourName(best)} (your time). Click for their full heatmap.">${loc.map(v => `<i style="background:${heatColor(v, max)}"></i>`).join("")}</div>`;
 }
+// coins they trade most: top 3 by share of volume; the picked coin is highlighted
+function coinMix(mix) {
+  if (!mix) return '<span class="dim" title="Working it out…">…</span>';
+  const want = $("#lbCoin").value, top = Object.entries(mix).filter(([c]) => !/^@|\//.test(c)).slice(0, 3);   // perps only, not spot
+  if (!top.length) return '<span class="dim">–</span>';
+  return `<span class="mix" title="${esc(Object.entries(mix).map(([c, s]) => `${c} ${Math.round(s * 100)}%`).join(", "))}">${top.map(([c, s]) =>
+    `<span class="${c === want ? "on" : ""}">${coinIcon(c, 13)}${esc(c.replace(/^.*:/, ""))} <b>${Math.round(s * 100)}%</b></span>`).join("")}</span>`;
+}
+async function fillCoinPicker() {   // every Hyperliquid coin, busiest first
+  const sel = $("#lbCoin"); if (sel.options.length > 1) return;
+  await loadMarkets(); if (!markets.length || sel.options.length > 1) return;
+  sel.insertAdjacentHTML("beforeend", markets.slice().sort((a, b) => b.vol - a.vol).map(m => `<option value="${esc(m.coin)}">${esc(m.coin)}</option>`).join(""));
+}
+$("#lbCoin").onchange = loadLeaders;
 $("#lbRefresh").onclick = async () => { await api("/api/leaderboard/refresh", {}); $("#lbInfo").textContent = "Downloading fresh data (about a minute)…"; setTimeout(loadLeaders, 60000); };
 async function loadLeaders() {
   const p = new URLSearchParams({window: $("#lbWindow").value, minValue: $("#lbMinV").value, maxValue: $("#lbMaxV").value,
     maxStart: $("#lbMaxS").value, minStart: $("#lbMaxS").value ? 1 : "", minPnl: $("#lbMinP").value, sort: $("#lbSort").value, limit: 300,
-    style: $("#lbStyle").value});
+    style: $("#lbStyle").value, coin: $("#lbCoin").value});
   clearTimeout(lbTimer);
+  fillCoinPicker();
   const r = await api("/api/leaderboard?" + p);
   if (r.loading) { $("#lbInfo").textContent = "Loading the Hyperliquid leaderboard (first time takes about a minute)…"; lbTimer = setTimeout(loadLeaders, 5000); return; }
   $("#lbInfo").textContent = `${r.count} traders match` + (r.pending ? ` · working out styles: ${r.shown - r.pending} of ${r.shown} done` : "") +
@@ -1088,12 +1203,12 @@ async function loadLeaders() {
   r.rows.forEach(x => lbMap[x.address] = x); lbRows = r.rows;
   $("#lbBody").innerHTML = r.rows.map((x,i) => `<tr><td class="dim">${i+1}</td>
     <td><div class="who">${avatar(W(x.address) || {address: x.address, label: x.name || "HL"}, 24)}<span class="addr" data-copy="${x.address}">${short(x.address)}</span> ${x.name ? "<b>"+esc(x.name)+"</b>" : ""}</div></td>
-    <td>${styleBadge(x.style)}</td><td>${miniHours(x.hours, x.style, x.address)}</td>
+    <td>${styleBadge(x.style)}</td><td>${miniHours(x.hours, x.style, x.address)}</td><td>${coinMix(x.coins)}</td>
     <td class="num">${money(x.value)}</td><td class="num ${cls(x.pnl)}">${money(x.pnl,1)}</td><td class="num ${cls(x.roi)}">${(x.roi*100).toFixed(1)}%</td>
     <td class="num dim">${money(x.volume)}</td><td class="num">${money(x.estStart)}</td><td class="num">${x.growth ? x.growth.toFixed(1)+"x" : "–"}</td>
     <td style="text-align:right">${x.tracked ? '<span class="dim">Tracking</span>' : `<button class="btn small primary" data-track="${x.address}" data-name="${esc(x.name)}">+ Track</button>`}
       <a class="btn small" href="https://hyperdash.info/trader/${x.address}" target="_blank" rel="noopener">↗</a></td></tr>`).join("") ||
-    `<tr><td colspan="11" class="empty">${r.pending ? "No matches yet. Still working out trading styles…" : "No traders match these filters."}</td></tr>`;
+    `<tr><td colspan="12" class="empty">${r.pending ? "No matches yet. Still working out trading styles…" : "No traders match these filters."}</td></tr>`;
 }
 
 // ---------- wallet drawer ----------
@@ -1129,14 +1244,49 @@ $("#settingsBtn").onclick = () => modal(`<h3>Settings</h3>
   <label>Ignore positions smaller than ($)</label><input class="field" id="sMin" type="number" value="${S.settings.min_position_usd}">
   <label>Size change that counts as "added" or "cut" (%)</label><input class="field" id="sChg" type="number" value="${S.settings.min_change_pct}">
   <label><input type="checkbox" id="sToast" ${S.settings.toast ? "checked" : ""}> Windows notifications (pop-up with sound, even when this page is closed)</label>
+  <h4 class="tail-h">Alert sounds</h4>
+  <div class="snd-grid">
+    <label>Longs<span class="snd-row"><select class="field" id="sSndL"></select><button type="button" class="btn small" data-try="LONG" title="Play">▶</button></span></label>
+    <label>Shorts<span class="snd-row"><select class="field" id="sSndS"></select><button type="button" class="btn small" data-try="SHORT" title="Play">▶</button></span></label>
+    <label>Volume<input type="range" id="sVol" min="0" max="1" step="0.05" value="${S.settings.sound_volume ?? .6}"></label>
+  </div>
+  <div class="snd-files"><span class="dim">Your sounds:</span><span id="sFiles" class="dim">…</span>
+    <button type="button" class="btn small" id="sUpload">+ Add sound file</button><input type="file" id="sFile" accept=".mp3,.wav,.ogg,.m4a,audio/*" hidden></div>
+  <p class="hint">Beep, pop, ping and pistol shot are built in. Add any MP3, WAV, OGG or M4A (up to 3 MB) to use your own sound.
+    While Perp Desk is open it plays your sound and the Windows pop-up stays quiet.</p>
   <p class="hint">Telegram pings: ${S.telegram ? "on" : "off. Add your bot token and chat ID to perp-pings/config.json to turn them on."}</p>
   <p class="hint" id="sRemote">Other devices: checking Tailscale…</p>
   <div class="row-end"><button class="btn" id="sTest">Test notification</button><button class="btn" data-close>Cancel</button><button class="btn primary" id="sSave">Save</button></div>`, () => {
+  // sound pickers
+  let files = [];
+  const fillSounds = (keepL, keepS) => {
+    const opts = Object.entries(SOUND_NAMES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("") +
+      (files.length ? `<optgroup label="Your sounds">${files.map(f => `<option value="file:${esc(f)}">${esc(f)}</option>`).join("")}</optgroup>` : "");
+    $("#sSndL").innerHTML = opts; $("#sSndS").innerHTML = opts;
+    const pick = (sel, v) => { sel.value = v; if (sel.value !== v) sel.value = "beep"; };
+    pick($("#sSndL"), keepL); pick($("#sSndS"), keepS);
+    $("#sFiles").innerHTML = files.length ? files.map(f => `<span class="snd-file">${esc(f)}<button type="button" data-delsnd="${esc(f)}" title="Delete this sound">✕</button></span>`).join("") : "none yet";
+  };
+  api("/api/sounds").then(r => { files = r.files; fillSounds(S.settings.sound_long || "beep", S.settings.sound_short || "beep"); });
+  fillSounds(S.settings.sound_long || "beep", S.settings.sound_short || "beep");
+  document.querySelectorAll("[data-try]").forEach(b => b.onclick = () =>
+    playSound((b.dataset.try === "SHORT" ? $("#sSndS") : $("#sSndL")).value, +$("#sVol").value, b.dataset.try));
+  $("#sUpload").onclick = () => $("#sFile").click();
+  $("#sFile").onchange = () => { const f = $("#sFile").files[0]; if (!f) return;
+    if (f.size > 3e6) return alert("That sound is too big (3 MB max).");
+    const fr = new FileReader(); fr.onload = async () => {
+      try { const r = await api("/api/sounds/upload", {name: f.name, data: fr.result}); files = r.files;
+        fillSounds($("#sSndL").value, $("#sSndS").value); toast("Sound added", r.name + " is in the lists now"); } catch (er) { alert(er.message); } };
+    fr.readAsDataURL(f); $("#sFile").value = ""; };
+  $("#sFiles").onclick = async ev => { const b = ev.target.closest("[data-delsnd]"); if (!b || !confirm(`Delete ${b.dataset.delsnd}?`)) return;
+    const r = await api("/api/sounds/delete", {name: b.dataset.delsnd}); files = r.files; fillSounds($("#sSndL").value, $("#sSndS").value); };
   api("/api/info").then(i => $("#sRemote").innerHTML = i.remoteUrl
     ? `Other devices (signed in to your Tailscale): <a href="${esc(i.remoteUrl)}" style="color:var(--accent)">${esc(i.remoteUrl)}</a>. On iPhone, open it in Safari and tap Share, then Add to Home Screen.`
     : "Other devices: Tailscale not detected on this PC.").catch(() => {});
-  $("#sTest").onclick = () => { api("/api/test-toast", {}); toast("Perp Desk: test", "In-page alert works", "LONG"); beep("LONG"); };
-  $("#sSave").onclick = async () => { await api("/api/settings", {poll_seconds: +$("#sPoll").value, min_position_usd: +$("#sMin").value, min_change_pct: +$("#sChg").value, toast: $("#sToast").checked}); closeModal(); refresh(); };
+  $("#sTest").onclick = () => { const snd = $("#sSndL").value;
+    api("/api/test-toast", {silent: snd !== "windows"}); toast("Perp Desk: test", "In-page alert works", "LONG"); playSound(snd, +$("#sVol").value, "LONG"); };
+  $("#sSave").onclick = async () => { await api("/api/settings", {poll_seconds: +$("#sPoll").value, min_position_usd: +$("#sMin").value, min_change_pct: +$("#sChg").value, toast: $("#sToast").checked,
+    sound_long: $("#sSndL").value, sound_short: $("#sSndS").value, sound_volume: +$("#sVol").value}); closeModal(); refresh(); };
 });
 
 // ---------- theme (the same themes as tahj-desktop, from its themes.js) ----------
@@ -1176,9 +1326,37 @@ function toast(title, body, side, w) {
   el.innerHTML = (w ? avatar(w, 34) : "") + `<div><b>${esc(title)}</b><span class="dim">${esc(body || "")}</span></div>`;
   $("#toasts").appendChild(el); setTimeout(() => el.remove(), 8000);
 }
+// ---------- alert sounds: built-in ones are made right here; "file:<name>" plays a sound you uploaded ----------
 let actx;
-function beep(side) { try { actx ||= new AudioContext(); const o = actx.createOscillator(), g = actx.createGain();
-  o.frequency.value = side === "SHORT" ? 440 : 660; g.gain.value = .06; o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + .15); } catch {} }
+const SOUND_NAMES = {beep: "Beep", pop: "Pop", ping: "Ping", pistol: "Pistol shot", windows: "Windows sound (pop-up only)", none: "No sound"};
+function synth(kind, vol, side) {
+  const c = (actx ||= new AudioContext()); if (c.state === "suspended") c.resume();
+  const t = c.currentTime, out = c.createGain(); out.gain.value = vol * .4; out.connect(c.destination);
+  const hi = side !== "SHORT";                       // longs a little higher than shorts
+  const tone = (type, f0, f1, dur, peak, delay = 0) => { const o = c.createOscillator(), g = c.createGain(), s = t + delay; o.type = type;
+    o.frequency.setValueAtTime(f0, s); if (f1) o.frequency.exponentialRampToValueAtTime(f1, s + dur);
+    g.gain.setValueAtTime(.0001, s); g.gain.exponentialRampToValueAtTime(peak, s + .004); g.gain.exponentialRampToValueAtTime(.0001, s + dur);
+    o.connect(g); g.connect(out); o.start(s); o.stop(s + dur + .02); };
+  const noise = (dur, peak, f0, f1, q = .7) => { const n = Math.floor(c.sampleRate * dur), b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    const src = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain(); src.buffer = b; fl.type = "lowpass"; fl.Q.value = q;
+    fl.frequency.setValueAtTime(f0, t); fl.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(peak, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    src.connect(fl); fl.connect(g); g.connect(out); src.start(t); src.stop(t + dur); };
+  if (kind === "beep") tone("sine", hi ? 660 : 440, 0, .16, .6);
+  if (kind === "pop") { tone("sine", hi ? 950 : 720, hi ? 170 : 130, .09, 1); noise(.025, .35, 5000, 1500); }
+  if (kind === "ping") { const f = hi ? 1568 : 1175; tone("sine", f, 0, 1.1, .55); tone("sine", f * 2.01, 0, .55, .14); tone("triangle", f / 2, 0, .4, .08); }
+  if (kind === "pistol") { noise(.04, 1, 14000, 7000); noise(.45, .9, 7000, 220, .5); tone("sine", 170, 40, .28, 1); tone("square", 90, 35, .08, .25); }
+}
+function playSound(id, vol, side) {
+  if (!id || id === "none" || id === "windows") return;
+  if (id.startsWith("file:")) { const a = new Audio("/sounds/" + encodeURIComponent(id.slice(5))); a.volume = Math.min(1, vol); a.play().catch(() => {}); return; }
+  try { synth(id, vol, side); } catch {}
+}
+function beep(side) {   // the alert sound for a long or short, from Settings
+  const s = (S && S.settings) || {};
+  playSound(side === "SHORT" ? s.sound_short || "beep" : s.sound_long || "beep", s.sound_volume ?? .6, side);
+}
 const setHdr = () => document.documentElement.style.setProperty("--hdr", $("#hdr").offsetHeight + "px");
 addEventListener("resize", setHdr); setHdr();
 
