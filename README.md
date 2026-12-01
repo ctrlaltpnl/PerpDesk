@@ -15,7 +15,7 @@ account or API key.
   and optional Telegram pings. **Tail ?** works out the same trade with your own margin (size, liquidation, PnL now,
   fees, what-if moves) and links to the coin on Jupiter Perps, Axiom and Ourbit. Nothing is ever traded for you.
 - **Monitor:** every open position grouped by coin, with coin logos, Longs / Shorts / Both, and sorting by size or
-  latest opened.
+  latest opened, plus **★ Favorites only** and an **Opened** window (last hour to last 90 days).
 - **Leaderboard:** search Hyperliquid's leaderboard by account size, starting money, PnL and **trading style**
   (scalper, day, swing or position trader, worked out from each trader's real trades).
 - **Heatmap:** what time of day and week your traders usually trade, in your local time.

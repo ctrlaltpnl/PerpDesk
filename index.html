@@ -276,8 +276,9 @@ table.mkt td .coin { font-size: 12px; }
 .chip { background: var(--soft); border: 2px solid #000; padding: 3px 9px; cursor: pointer; color: var(--grey); font: 700 11px var(--mono); }
 .chip:hover { color: var(--ink); }
 .chip.on { color: var(--on-accent); background: var(--lime); box-shadow: 2px 2px 0 #000; }
-.coinbar { display: flex; gap: 8px; margin: 0 -18px 12px; padding: 0 18px 8px; overflow-x: auto; scroll-behavior: smooth; }
-.coinbar::-webkit-scrollbar { height: 8px; }
+/* coin logos: wrap onto up to 3 rows (34px chips + 8px gaps + room for the shadow), scroll for the rest */
+.coinbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; padding: 0 4px 4px 0; max-height: calc(3 * 34px + 2 * 8px + 4px); overflow-y: auto; }
+.coinbar::-webkit-scrollbar { width: 8px; }
 .coin-chip { flex: none; display: inline-flex; align-items: center; gap: 7px; background: var(--soft); border: 2px solid #000; box-shadow: 3px 3px 0 #000;
   padding: 4px 10px 4px 5px; cursor: pointer; font: 700 12px var(--mono); color: var(--ink); }
 .coin-chip:hover { background: var(--paper); outline: 2px solid var(--pink); }
@@ -447,6 +448,11 @@ tr.wgroup.fav b { color: #ffd400; }
         <span class="chip on" data-side="">Both</span><span class="chip" data-side="LONG">Longs</span><span class="chip" data-side="SHORT">Shorts</span>
       </div>
       <select id="mSort" title="Order of coins and positions"><option value="size">Sort: biggest</option><option value="opened">Sort: latest opened</option></select>
+      <label class="dim mchk" title="Only positions from wallets you starred"><input type="checkbox" id="mFav"> ★ Favorites only</label>
+      <select id="mAge" title="Only positions opened within this time">
+        <option value="0">Opened: any time</option><option value="3600">Opened: last 1 hour</option><option value="14400">Opened: last 4 hours</option>
+        <option value="86400">Opened: last 24 hours</option><option value="259200">Opened: last 3 days</option><option value="604800">Opened: last 7 days</option>
+        <option value="2592000">Opened: last 30 days</option><option value="7776000">Opened: last 90 days</option></select>
       <label class="dim mchk"><input type="checkbox" id="mEmpty" checked> Coins with no positions</label>
       <button class="btn small" id="mCollapse">Collapse all</button><button class="btn small" id="mExpand">Expand all</button>
       <span class="dim" id="mInfo"></span>
@@ -1143,6 +1149,10 @@ const saveSet = (k, s) => { try { localStorage.setItem(k, JSON.stringify([...s])
 let collapsedGroups = loadSet("pd.cgroups"), collapsedCoins = loadSet("pd.ccoins");
 try { $("#mEmpty").checked = localStorage.getItem("pd.mempty") !== "0"; } catch {}
 $("#mEmpty").onchange = () => { try { localStorage.setItem("pd.mempty", $("#mEmpty").checked ? "1" : "0"); } catch {} renderMonitor(); };
+try { $("#mFav").checked = localStorage.getItem("pd.mfav") === "1"; $("#mAge").value = localStorage.getItem("pd.mage") || "0"; } catch {}
+if (!$("#mAge").value) $("#mAge").value = "0";
+$("#mFav").onchange = () => { try { localStorage.setItem("pd.mfav", $("#mFav").checked ? "1" : "0"); } catch {} renderMonitor(); };
+$("#mAge").onchange = () => { try { localStorage.setItem("pd.mage", $("#mAge").value); } catch {} renderMonitor(); };
 $("#mGroups").addEventListener("click", e => {
   if (e.target.closest("button, a, .name, .coin, input")) return;     // clicks on links/buttons inside a header do their own thing
   const g = e.target.closest("[data-gtoggle]"), c = e.target.closest("[data-ctoggle]");
@@ -1151,10 +1161,15 @@ $("#mGroups").addEventListener("click", e => {
 });
 $("#mCollapse").onclick = () => { collapsedGroups = new Set(mGroups.length ? mGroups : []); saveSet("pd.cgroups", collapsedGroups); renderMonitor(); };
 $("#mExpand").onclick = () => { collapsedGroups.clear(); collapsedCoins.clear(); saveSet("pd.cgroups", collapsedGroups); saveSet("pd.ccoins", collapsedCoins); renderMonitor(); };
-$("#coinBar").addEventListener("wheel", e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { e.preventDefault(); $("#coinBar").scrollLeft += e.deltaY; } }, {passive: false});
 function renderMonitor() {
   const q = $("#mSearch").value.toLowerCase(), coins = {};
-  S.wallets.forEach(w => Object.entries(w.positions).forEach(([c,p]) => { if (!mSide || p.side === mSide) (coins[c] ||= []).push({w, p}); }));
+  const favOnly = $("#mFav").checked, maxAge = +$("#mAge").value || 0, since = Date.now() / 1000 - maxAge;
+  // "opened before X" (not exact) is older than everything Hyperliquid shows, so it never counts as recent
+  const recent = p => !maxAge || (p.opened && p.openExact && p.opened >= since);
+  S.wallets.forEach(w => { if (favOnly && !w.fav) return;
+    Object.entries(w.positions).forEach(([c,p]) => { if ((!mSide || p.side === mSide) && recent(p)) (coins[c] ||= []).push({w, p}); }); });
+  const filtered = favOnly || maxAge > 0;
+  $("#mEmpty").disabled = filtered; $("#mEmpty").parentElement.style.opacity = filtered ? .45 : "";
   const byOpened = $("#mSort").value === "opened";
   const all = Object.entries(coins)
     .map(([c, arr]) => ({c, arr: arr.sort((a,b) => byOpened ? (b.p.opened || 0) - (a.p.opened || 0) : b.p.value - a.p.value),
@@ -1203,7 +1218,7 @@ function renderMonitor() {
   // grouped by type: Majors, Layer 1s & 2s, DeFi, AI, Memes, Gaming & NFT, Stocks..., Other
   const groupOf = c => (mk(c) && mk(c).group) || (c.includes(":") ? "Stocks, indices & commodities" : "Other");
   const order = mGroups.length ? mGroups : ["Majors", "Layer 1s & 2s", "DeFi", "AI", "Memes", "Gaming & NFT", "Stocks, indices & commodities", "Other"];
-  const showEmpty = $("#mEmpty").checked;
+  const showEmpty = $("#mEmpty").checked && !filtered;   // with Favorites only / an Opened window, just coins that match
   let shownCoins = 0;
   $("#mGroups").innerHTML = order.map(g => {
     const cards = all.filter(x => groupOf(x.c) === g && match(x.c));
@@ -1217,8 +1232,11 @@ function renderMonitor() {
         <span class="dim">${cards.length + (showEmpty ? empties.length : 0)} coin${cards.length + empties.length === 1 ? "" : "s"}${cards.length ? ` · ${cards.length} with positions` : ""}</span><div class="spacer"></div>
         ${cards.length ? `<span class="pos">${money(L)} long</span><span class="neg">${money(Sh)} short</span>` : ""}</div>
       ${shut ? "" : `${cards.length ? `<div class="grid">${cards.map(card).join("")}</div>` : ""}${emptyTable(empties)}`}</section>`;
-  }).join("") || `<div class="empty card">${markets.length || all.length ? "No coins match." : "Loading Hyperliquid's coins…"}</div>`;
-  $("#mInfo").textContent = `${markets.length ? markets.length + " Hyperliquid markets" : ""}${q ? ` · ${shownCoins} match` : ""} · click a group or coin header to fold it`;
+  }).join("") || `<div class="empty card">${filtered ? `No ${favOnly ? "favorite " : ""}positions${maxAge ? " opened in that time" : ""}${favOnly && !S.wallets.some(w => w.fav) ? " (star wallets on the Wallets tab first)" : ""}.`
+      : markets.length || all.length ? "No coins match." : "Loading Hyperliquid's coins…"}</div>`;
+  const posN = all.reduce((s, x) => s + x.arr.length, 0);
+  $("#mInfo").textContent = filtered ? `${posN} position${posN === 1 ? "" : "s"} in ${all.length} coin${all.length === 1 ? "" : "s"}${favOnly ? " · favorites only" : ""}${maxAge ? " · " + $("#mAge").selectedOptions[0].text.replace("Opened: ", "opened ") : ""}`
+    : `${markets.length ? markets.length + " Hyperliquid markets" : ""}${q ? ` · ${shownCoins} match` : ""} · click a group or coin header to fold it`;
 }
 
 // ---------- heatmap: what time traders trade ----------
