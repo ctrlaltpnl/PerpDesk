@@ -2,6 +2,7 @@
 // - Starts the tracker in the background (no console window) if it isn't running.
 // - Closing the window hides it to the tray; the tracker keeps running for alerts and your other devices.
 // - Tray menu "Stop Perp Desk and exit" shuts everything down.
+// - While it runs, a watchdog starts the tracker again if it stops answering.
 // - No Windows title bar: the page's own header is the title bar (drag it, double-click it, and its
 //   minimize / maximize / close buttons talk to this window through WebView2 messages). F11 = full screen.
 // Build (C# 5, built-in compiler):
@@ -134,8 +135,36 @@ static class Program
         try { using (var wc = new WebClient()) return wc.DownloadString(Url + path); } catch { return ""; }
     }
 
+    // Watchdog: while the app runs, check the tracker every 15 s and start it again if it stopped answering
+    // twice in a row (one slow answer while it's busy isn't enough). Stops once you choose "Stop Perp Desk and exit".
+    static volatile bool stopping;
+    static bool watching;
+
+    public static void StartWatchdog()
+    {
+        if (watching) return;
+        watching = true;
+        var t = new Thread(delegate ()
+        {
+            int misses = 0;
+            while (!stopping)
+            {
+                Thread.Sleep(15000);
+                if (stopping) break;
+                if (ServerUp()) { misses = 0; continue; }
+                if (++misses < 2) continue;
+                Log("tracker stopped answering, starting it again");
+                Log("tracker restarted: " + EnsureServer());
+                misses = 0;
+            }
+        });
+        t.IsBackground = true;
+        t.Start();
+    }
+
     public static void StopServer()
     {
+        stopping = true;
         try
         {
             var req = (HttpWebRequest)WebRequest.Create(Url + "/api/shutdown");
@@ -374,6 +403,7 @@ class MainForm : Form
         Program.Log("window shown, checking tracker");
         bool ok = await System.Threading.Tasks.Task.Run(() => Program.EnsureServer());
         Program.Log("tracker ready: " + ok);
+        Program.StartWatchdog();
         if (!ok)
         {
             status.Text = "Couldn't start the Perp Desk tracker. Is Python installed? Try Start Perp Desk.bat to see the error.";
