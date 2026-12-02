@@ -19,6 +19,8 @@ account or API key.
 - **Leaderboard:** search Hyperliquid's leaderboard by account size, starting money, PnL and **trading style**
   (scalper, day, swing or position trader, worked out from each trader's real trades).
 - **Heatmap:** what time of day and week your traders usually trade, in your local time.
+- **Order Flow:** pick coins and watch live buys vs sells, delta and CVD, big trades, order book balance and a trade
+  tape that names your tracked wallets, straight from Hyperliquid's trade feed.
 - **See trade:** a candle chart of the coin centered on when a trade was made, with the wallet's fills marked.
 - **Profile card:** hover any picture for PnL today, a 30-day PnL graph, open positions and trading hours.
 - **Themes:** 11 color themes (Crimson Terminal, Tokyo Night, Dracula, Nord, Gruvbox, Paper Light and more) with a

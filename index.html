@@ -109,6 +109,32 @@ table.mon .name { max-width: 78px; overflow: hidden; text-overflow: ellipsis; }
 table.mon td, #tab-wallets td { font-size: 12px; }
 #tab-wallets th:first-child, #tab-wallets td:first-child { padding-left: 12px; }
 
+/* order flow */
+.fcard { overflow: hidden; }
+.fstats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; border-bottom: 2px solid #000; }
+.fstats > div { padding: 8px 12px; border-right: 1px solid var(--rowline); min-width: 0; }
+.fstats > div:last-child { border-right: 0; }
+.fstats .k { font: 700 10px var(--mono); color: var(--grey); text-transform: uppercase; letter-spacing: .5px; }
+.fstats .v { font: 700 15px var(--mono); margin-top: 2px; white-space: nowrap; }
+.fstats .s { font: 600 10px var(--mono); color: var(--grey); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fchart { padding: 8px 12px 4px; border-bottom: 1px solid var(--rowline); }
+.fchart svg { display: block; width: 100%; height: 90px; }
+.fchart .lbl { display: flex; justify-content: space-between; font: 600 10px var(--mono); color: var(--grey); }
+.fbook { padding: 8px 12px; border-bottom: 2px solid #000; font: 600 11px var(--mono); }
+.fbook .bar { height: 8px; margin: 5px 0 4px; }
+.fbook .row { display: flex; justify-content: space-between; gap: 10px; color: var(--grey); }
+.ftape { max-height: 270px; overflow-y: auto; }
+.ftape table td, .ftape table th { padding: 4px 8px; font-size: 11px; }
+.ftape table th:first-child, .ftape table td:first-child { padding-left: 12px; }
+.ftape tr.big td { font-weight: 800; background: color-mix(in srgb, var(--lime) 9%, transparent); }
+.ftape tr.mine td { background: color-mix(in srgb, var(--violet) 16%, transparent); }
+.ftape .name { max-width: 110px; overflow: hidden; text-overflow: ellipsis; display: inline-block; vertical-align: bottom; cursor: pointer; }
+.fdot { width: 8px; height: 8px; border: 1px solid #000; display: inline-block; background: var(--grey); }
+.fdot.on { background: var(--long); }
+#fChips .chip { display: inline-flex; align-items: center; gap: 5px; }
+#fChips .chip b { font-weight: 800; opacity: .7; }
+#fChips .chip b:hover { opacity: 1; color: var(--short); }
+
 /* heatmap */
 .heat-card { padding: 4px 16px 18px; overflow: visible; }
 .heat-card h4, .drawer h4 { margin: 16px 0 8px; color: var(--lime); font: 800 11px var(--display); letter-spacing: 1px; text-transform: uppercase; }
@@ -379,6 +405,7 @@ tr.wgroup.fav b { color: #ffd400; }
     <button data-tab="monitor">Monitor</button>
     <button data-tab="leaders">Leaderboard</button>
     <button data-tab="heat">Heatmap</button>
+    <button data-tab="flow">Order Flow</button>
   </nav>
   <div class="spacer"></div>
   <div class="status" id="status">Connecting…</div>
@@ -477,6 +504,27 @@ tr.wgroup.fav b { color: #ffd400; }
     </div>
     <p class="hint">Times are your local time. Built from each trader's last 2,000 trades, counting orders (not every partial fill).
       Refreshed every 6 hours. Hover a square or bar for details.</p>
+  </section>
+
+  <!-- Order flow: live trades and book for the coins you pick -->
+  <section id="tab-flow" hidden>
+    <div class="toolbar">
+      <input id="fAdd" list="fCoinList" placeholder="Add a coin (BTC, xyz:GOLD…)" style="width:200px"><datalist id="fCoinList"></datalist>
+      <button class="btn small" id="fAddBtn">+ Add</button>
+      <div class="chips" id="fChips"></div>
+    </div>
+    <div class="toolbar">
+      <select id="fWin" title="Time window for the buy / sell totals">
+        <option value="1">Last 1 minute</option><option value="5" selected>Last 5 minutes</option><option value="15">Last 15 minutes</option><option value="60">Last 1 hour</option></select>
+      <select id="fBig" title="Trades at least this big are marked as big">
+        <option value="10000">Big trade ≥ $10K</option><option value="50000" selected>Big trade ≥ $50K</option><option value="100000">Big trade ≥ $100K</option>
+        <option value="250000">Big trade ≥ $250K</option><option value="1000000">Big trade ≥ $1M</option></select>
+      <div class="chips" id="fTape"><span class="chip on" data-t="all">All trades</span><span class="chip" data-t="big">Big only</span><span class="chip" data-t="mine">Your wallets</span></div>
+      <span class="dim" id="fInfo"></span>
+    </div>
+    <div class="grid" id="fGrid"></div>
+    <p class="hint">Live from Hyperliquid's trade feed. Buys / sells are by the taker (who crossed the spread). Totals and the chart build up while
+      Perp Desk is open, up to 2 hours. Book = the top 20 price levels on each side.</p>
   </section>
 
   <!-- Leaderboard -->
@@ -773,6 +821,7 @@ function showTab(name) {
   if (tab === "heat") loadHeat();
   if (tab === "live") loadMids().then(render);
   if (tab === "monitor") loadMarkets().then(render);
+  if (tab === "flow") { flowConnect(); loadMarkets().then(() => renderFlow(true)); }
   render();
 }
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
@@ -1238,6 +1287,150 @@ function renderMonitor() {
   $("#mInfo").textContent = filtered ? `${posN} position${posN === 1 ? "" : "s"} in ${all.length} coin${all.length === 1 ? "" : "s"}${favOnly ? " · favorites only" : ""}${maxAge ? " · " + $("#mAge").selectedOptions[0].text.replace("Opened: ", "opened ") : ""}`
     : `${markets.length ? markets.length + " Hyperliquid markets" : ""}${q ? ` · ${shownCoins} match` : ""} · click a group or coin header to fold it`;
 }
+
+// ---------- order flow: Hyperliquid's live trades + book for the coins you pick ----------
+// The page talks to Hyperliquid's websocket itself (works the same on the PC, the Mac and the phone).
+const FLOW_WS = "wss://api.hyperliquid.xyz/ws", FLOW_KEEP_MIN = 120, FLOW_MAX = 12;
+let flowCoins = ["BTC", "ETH", "SOL", "HYPE"];
+try { const saved = JSON.parse(localStorage.getItem("pd.flowCoins") || "null"); if (Array.isArray(saved)) flowCoins = saved; } catch {}
+let flowTapeMode = "all"; try { flowTapeMode = localStorage.getItem("pd.flowTape") || "all"; } catch {}
+try { $("#fWin").value = localStorage.getItem("pd.flowWin") || "5"; $("#fBig").value = localStorage.getItem("pd.flowBig") || "50000"; } catch {}
+if (!$("#fWin").value) $("#fWin").value = "5"; if (!$("#fBig").value) $("#fBig").value = "50000";
+const flow = {};        // coin -> {mins: {minute: {b, s, nb, ns}}, tape: [...], tids: Set, book, px, since}
+let fws = null, fwsOpen = false, fwsRetry = 0, flowDirty = true;
+const newFlow = () => ({mins: {}, tape: [], tids: new Set(), book: null, px: null, since: Date.now()});
+const flowSave = () => { try { localStorage.setItem("pd.flowCoins", JSON.stringify(flowCoins)); } catch {} };
+const flowSend = (method, type, coin) => { if (fwsOpen) fws.send(JSON.stringify({method, subscription: {type, coin}})); };
+const flowSub = (c, on) => { flowSend(on ? "subscribe" : "unsubscribe", "trades", c); flowSend(on ? "subscribe" : "unsubscribe", "l2Book", c); };
+function flowConnect() {
+  if (!flowCoins.length || (fws && fws.readyState <= 1)) return;
+  try { fws = new WebSocket(FLOW_WS); } catch { return; }
+  fws.onopen = () => { fwsOpen = true; fwsRetry = 0; flowCoins.forEach(c => flowSub(c, true)); flowDirty = true; };
+  fws.onmessage = ev => { let m; try { m = JSON.parse(ev.data); } catch { return; }
+    if (m.channel === "trades") (m.data || []).forEach(flowTrade);
+    else if (m.channel === "l2Book" && m.data) flowBook(m.data); };
+  fws.onclose = () => { fwsOpen = false; flowDirty = true; fws = null;
+    if (flowCoins.length) setTimeout(flowConnect, Math.min(30000, 1000 * 2 ** fwsRetry++)); };
+  fws.onerror = () => { try { fws.close(); } catch {} };
+}
+setInterval(() => { if (fwsOpen) fws.send(JSON.stringify({method: "ping"})); }, 45000);   // Hyperliquid drops idle sockets after 60 s
+function flowTrade(t) {
+  const f = flow[t.coin] ||= newFlow();
+  if (f.tids.has(t.tid)) return;
+  if (f.tids.size > 6000) f.tids = new Set([...f.tids].slice(-3000));
+  f.tids.add(t.tid);
+  const p = +t.px, usd = p * +t.sz, buy = t.side === "B", m = Math.floor(t.time / 60000);
+  const k = f.mins[m] ||= {b: 0, s: 0, nb: 0, ns: 0};
+  if (buy) { k.b += usd; k.nb++; } else { k.s += usd; k.ns++; }
+  const [buyer, seller] = (t.users || []).map(a => String(a).toLowerCase());
+  f.tape.push({t: t.time, buy, px: p, usd, buyer, seller});
+  if (f.tape.length > 400) { f.tape.sort((a, b) => b.t - a.t); f.tape.length = 250; }
+  if (!f.lastT || t.time >= f.lastT) { f.px = p; f.lastT = t.time; }
+  const cut = Math.floor(Date.now() / 60000) - FLOW_KEEP_MIN;
+  for (const key in f.mins) if (+key < cut) delete f.mins[key];
+  flowDirty = true;
+}
+function flowBook(d) {
+  const f = flow[d.coin] ||= newFlow(), [bids, asks] = d.levels || [[], []];
+  const sum = arr => arr.reduce((s, l) => s + +l.px * +l.sz, 0);
+  f.book = {bid: bids[0] ? +bids[0].px : null, ask: asks[0] ? +asks[0].px : null, bidUsd: sum(bids), askUsd: sum(asks)};
+  flowDirty = true;
+}
+function flowAdd(raw) {
+  let c = (raw || "").trim(); if (!c) return;
+  const known = markets.find(m => m.coin.toLowerCase() === c.toLowerCase()); if (known) c = known.coin;
+  else if (markets.length) { toast("Not a Hyperliquid coin", c); return; }
+  if (flowCoins.includes(c)) return;
+  if (flowCoins.length >= FLOW_MAX) { toast("Order Flow", `Up to ${FLOW_MAX} coins at once; remove one first.`); return; }
+  flowCoins.push(c); flowSave(); $("#fAdd").value = "";
+  if (fwsOpen) flowSub(c, true); else flowConnect();
+  renderFlow(true);
+}
+function flowRemove(c) {
+  flowCoins = flowCoins.filter(x => x !== c); flowSave(); flowSub(c, false); delete flow[c];
+  if (!flowCoins.length && fws) { try { fws.close(); } catch {} }
+  renderFlow(true);
+}
+$("#fAddBtn").onclick = () => flowAdd($("#fAdd").value);
+$("#fAdd").onkeydown = e => { if (e.key === "Enter") flowAdd($("#fAdd").value); };
+$("#fAdd").onchange = () => { if (mktMap[$("#fAdd").value]) flowAdd($("#fAdd").value); };   // picked from the list
+$("#fChips").onclick = e => { const x = e.target.closest("[data-fdel]"); if (x) return flowRemove(x.dataset.fdel);
+  const c = e.target.closest("[data-fjump]"); if (c) { const el = document.getElementById("fc-" + c.dataset.fjump.replace(/[^\w]/g, "_")); if (el) el.scrollIntoView({behavior: "smooth", block: "start"}); } };
+$("#fWin").onchange = () => { try { localStorage.setItem("pd.flowWin", $("#fWin").value); } catch {} renderFlow(true); };
+$("#fBig").onchange = () => { try { localStorage.setItem("pd.flowBig", $("#fBig").value); } catch {} renderFlow(true); };
+const markTape = () => document.querySelectorAll("#fTape .chip").forEach(x => x.classList.toggle("on", x.dataset.t === flowTapeMode));
+markTape();
+document.querySelectorAll("#fTape .chip").forEach(c => c.onclick = () => { flowTapeMode = c.dataset.t; try { localStorage.setItem("pd.flowTape", flowTapeMode); } catch {} markTape(); renderFlow(true); });
+// per-minute delta bars (green buys / red sells) with the running total (CVD) as a line, last 60 minutes
+function flowChart(f) {
+  const now = Math.floor(Date.now() / 60000), N = 60, wd = 600, ht = 90, mid = ht / 2;
+  const deltas = []; for (let i = N - 1; i >= 0; i--) { const k = f.mins[now - i]; deltas.push(k ? k.b - k.s : null); }
+  const maxAbs = Math.max(1, ...deltas.map(d => Math.abs(d || 0)));
+  const bw = wd / N;
+  let cvd = 0; const cv = deltas.map(d => (cvd += d || 0));
+  const lo = Math.min(0, ...cv), hi = Math.max(0, ...cv), span = hi - lo || 1;
+  const bars = deltas.map((d, i) => d == null ? "" : `<rect x="${(i * bw + 1).toFixed(1)}" width="${(bw - 2).toFixed(1)}" y="${d >= 0 ? mid - d / maxAbs * (mid - 4) : mid}" height="${Math.max(1, Math.abs(d) / maxAbs * (mid - 4)).toFixed(1)}" fill="var(--${d >= 0 ? "long" : "short"})" opacity=".75"><title>${money(d, 1)} delta</title></rect>`).join("");
+  const first = deltas.findIndex(d => d != null);
+  const line = first < 0 ? "" : `<polyline fill="none" stroke="var(--ink)" stroke-width="2" vector-effect="non-scaling-stroke" points="${cv.map((v, i) => i < first ? null : `${(i * bw + bw / 2).toFixed(1)},${(ht - 4 - (v - lo) / span * (ht - 8)).toFixed(1)}`).filter(Boolean).join(" ")}"/>`;
+  return `<svg viewBox="0 0 ${wd} ${ht}" preserveAspectRatio="none"><line x1="0" x2="${wd}" y1="${mid}" y2="${mid}" stroke="var(--line)" stroke-dasharray="4 4"/>${bars}${line}</svg>
+    <div class="lbl"><span>${first < 0 ? "Waiting for trades…" : `${N - first} min · bars = delta per minute`}</span><span>CVD ${money(cvd, 1)}</span><span>now</span></div>`;
+}
+function renderFlow(force) {
+  if (tab !== "flow" || (!force && !flowDirty)) return; flowDirty = false;
+  if ($("#fCoinList").options.length !== markets.length) $("#fCoinList").innerHTML = markets.map(m => `<option value="${esc(m.coin)}">`).join("");
+  $("#fChips").innerHTML = flowCoins.map(c => `<span class="chip on" data-fjump="${esc(c)}" title="Jump to ${esc(c)}">${coinIcon(c, 14)}${esc(c)} <b data-fdel="${esc(c)}" title="Remove ${esc(c)}">✕</b></span>`).join("");
+  const win = +$("#fWin").value, big = +$("#fBig").value, nowM = Math.floor(Date.now() / 60000);
+  const byAddr = {}; (S ? S.wallets : []).forEach(w => byAddr[w.address.toLowerCase()] = w);
+  $("#fInfo").innerHTML = `<span class="fdot ${fwsOpen ? "on" : ""}"></span> ${fwsOpen ? "Live" : flowCoins.length ? "Connecting to Hyperliquid…" : "Add a coin to start"}`;
+  if (!flowCoins.length) { $("#fGrid").innerHTML = `<div class="empty card">Pick a coin above (type it or choose from the list) to see its order flow.</div>`; return; }
+  const scrolls = {}; document.querySelectorAll("#fGrid .ftape").forEach(el => scrolls[el.dataset.c] = el.scrollTop);   // keep each tape where you scrolled it
+  $("#fGrid").innerHTML = flowCoins.map(c => {
+    const f = flow[c] || newFlow(), m = mktMap[c];
+    let b = 0, s = 0, nb = 0, ns = 0;
+    for (let i = 0; i < win; i++) { const k = f.mins[nowM - i]; if (k) { b += k.b; s += k.s; nb += k.nb; ns += k.ns; } }
+    const tape = f.tape.slice().sort((x, y) => y.t - x.t);
+    const inWin = tape.filter(x => x.t >= (nowM - win + 1) * 60000);
+    const bigB = inWin.filter(x => x.buy && x.usd >= big), bigS = inWin.filter(x => !x.buy && x.usd >= big);
+    const mine = inWin.filter(x => byAddr[x.buyer] || byAddr[x.seller]);
+    const mineNet = mine.reduce((sum, x) => sum + (byAddr[x.buyer] ? x.usd : 0) - (byAddr[x.seller] ? x.usd : 0), 0);
+    const rows = tape.filter(x => flowTapeMode === "big" ? x.usd >= big : flowTapeMode === "mine" ? (byAddr[x.buyer] || byAddr[x.seller]) : true).slice(0, 80);
+    const who = x => { const wb = byAddr[x.buyer], ws = byAddr[x.seller];
+      const tag = (w, verb) => `<span class="name${nameCls(w)}" style="${nameSty(w)}" data-open="${w.address}" title="${esc(w.label)} ${verb}">${esc(w.label)}</span>`;
+      if (wb || ws) return [wb && tag(wb, "bought"), ws && tag(ws, "sold")].filter(Boolean).join(" / ");
+      if (x.usd < big) return "";
+      const a = x.buy ? x.buyer : x.seller; if (!a) return "";
+      return `<span class="dim" data-copy="${a}" title="Taker ${a} (click to copy)" style="cursor:pointer">${short(a)}</span> <button class="btn small" data-track="${a}" title="Track this wallet">+</button>`; };
+    const bk = f.book, bookTot = bk ? bk.bidUsd + bk.askUsd : 0;
+    const price = f.px || (m && m.px);
+    const tot = b + s;
+    return `<div class="card fcard" id="fc-${c.replace(/[^\w]/g, "_")}">
+      <div class="coin-head"><h3>${coinIcon(c, 22)}${esc(c)}</h3><span class="mono coin-px">${price ? px(price) : "…"}</span>${m && m.chg != null ? `<span class="${cls(m.chg)}">${m.chg > 0 ? "+" : ""}${m.chg.toFixed(2)}%</span>` : ""}
+        <div class="spacer"></div><span class="dim">${win === 60 ? "1 hour" : win + " min"}${(Date.now() - f.since) / 60000 < win ? " (so far)" : ""}</span></div>
+      <div class="fstats">
+        <div><div class="k">Buys</div><div class="v pos">${money(b)}</div><div class="s">${nb} trades</div></div>
+        <div><div class="k">Sells</div><div class="v neg">${money(s)}</div><div class="s">${ns} trades</div></div>
+        <div><div class="k">Delta</div><div class="v ${cls(b - s)}">${money(b - s, 1)}</div><div class="s">${tot ? (b / tot * 100).toFixed(0) + "% buys" : "–"}</div></div>
+        <div><div class="k">Big ≥ ${money(big)}</div><div class="v"><span class="pos">${bigB.length}</span> / <span class="neg">${bigS.length}</span></div>
+          <div class="s" title="Your tracked wallets in this window: bought minus sold">${mine.length ? `Yours: ${money(mineNet, 1)}` : "buys / sells"}</div></div>
+      </div>
+      <div class="fchart">${flowChart(f)}</div>
+      <div class="fbook">${bk ? `<div class="row"><span>Book bids <b class="pos">${money(bk.bidUsd)}</b></span><span>${bookTot ? (bk.bidUsd / bookTot * 100).toFixed(0) : 50}% / ${bookTot ? (bk.askUsd / bookTot * 100).toFixed(0) : 50}%</span><span>asks <b class="neg">${money(bk.askUsd)}</b></span></div>
+        <div class="bar"><div style="width:${bookTot ? (bk.bidUsd / bookTot * 100).toFixed(1) : 50}%"></div></div>
+        <div class="row"><span>bid ${px(bk.bid)}</span><span>spread ${bk.bid && bk.ask ? ((bk.ask - bk.bid) / bk.bid * 10000).toFixed(1) + " bps" : "–"}</span><span>ask ${px(bk.ask)}</span></div>` : `<span class="dim">Loading the book…</span>`}</div>
+      <div class="ftape" data-c="${esc(c)}"><table><thead><tr><th>Time</th><th>Side</th><th class="num">Price</th><th class="num">Size</th><th>Who</th></tr></thead><tbody>
+        ${rows.map(x => `<tr class="${x.usd >= big ? "big" : ""}${byAddr[x.buyer] || byAddr[x.seller] ? " mine" : ""}"><td class="dim">${new Date(x.t).toLocaleTimeString([], {hour: "numeric", minute: "2-digit", second: "2-digit"})}</td>
+          <td><span class="pill ${x.buy ? "LONG" : "SHORT"}">${x.buy ? "BUY" : "SELL"}</span></td><td class="num">${px(x.px)}</td><td class="num ${x.buy ? "pos" : "neg"}">${money(x.usd)}</td><td>${who(x)}</td></tr>`).join("")
+          || `<tr><td colspan="5" class="dim">${flowTapeMode === "big" ? "No big trades yet." : flowTapeMode === "mine" ? "None of your wallets traded this coin since Perp Desk opened." : "Waiting for trades…"}</td></tr>`}
+      </tbody></table></div></div>`;
+  }).join("");
+  document.querySelectorAll("#fGrid .ftape").forEach(el => { if (scrolls[el.dataset.c]) el.scrollTop = scrolls[el.dataset.c]; });
+}
+// don't redraw while a mouse button is down on the cards, or a click on + / a name could land on a replaced element
+let flowHold = false;
+$("#fGrid").addEventListener("mousedown", () => flowHold = true);
+addEventListener("mouseup", () => setTimeout(() => flowHold = false, 60));
+setInterval(() => { if (!flowHold) renderFlow(); }, 700);
+flowConnect();
 
 // ---------- heatmap: what time traders trade ----------
 const TZH = Math.round(-new Date().getTimezoneOffset() / 60);       // hours to add to UTC for your local time
