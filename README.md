@@ -21,6 +21,8 @@ account or API key.
 - **Heatmap:** what time of day and week your traders usually trade, in your local time.
 - **Order Flow:** pick coins and watch live buys vs sells, delta and CVD, big trades, order book balance and a trade
   tape that names your tracked wallets, straight from Hyperliquid's trade feed.
+- **Matrix:** the perps positioning matrix: price, open interest, CVD and funding read together to spot healthy trends,
+  squeezes, absorption, crowded longs, aggressive shorts and capitulation, plus a liquidation map and whale long/short lean.
 - **See trade:** a candle chart of the coin centered on when a trade was made, with the wallet's fills marked.
 - **Profile card:** hover any picture for PnL today, a 30-day PnL graph, open positions and trading hours.
 - **Themes:** 11 color themes (Crimson Terminal, Tokyo Night, Dracula, Nord, Gruvbox, Paper Light and more) with a

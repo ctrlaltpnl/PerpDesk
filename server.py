@@ -9,9 +9,14 @@ Nothing to install. Uses only Hyperliquid's public API.
   pops a Windows notification for each, and serves everything to the page.
 """
 import base64
+import collections
 import json
 import os
 import re
+import select
+import socket
+import ssl
+import struct
 import subprocess
 import sys
 import threading
@@ -735,7 +740,8 @@ def _build_markets():
             prev = float(c.get("prevDayPx") or 0)
             rows.append({"coin": u["name"], "dex": dex, "px": px, "chg": (px / prev - 1) * 100 if prev else None,
                          "vol": float(c.get("dayNtlVlm") or 0), "funding": float(c.get("funding") or 0),
-                         "oi": float(c.get("openInterest") or 0) * px, "maxLev": u.get("maxLeverage"),
+                         "oi": float(c.get("openInterest") or 0) * px, "oic": float(c.get("openInterest") or 0),
+                         "maxLev": u.get("maxLeverage"),
                          "group": BUILDER_GROUP if dex else groups.get(u["name"], "Other")})
         by_dex[dex] = (time.time(), rows)
     rows = [r for d in [""] + _markets["dexs"] for r in by_dex.get(d, (0, []))[1]]
@@ -801,6 +807,438 @@ def profile(addr):
                    style=styles.get(addr))
     _profiles[addr] = (time.time(), out)
     return out
+
+
+# ---------- Matrix: price, OI, CVD and funding read together, plus a liquidation map and whale lean ----------
+# Hyperliquid publishes no OI or CVD history, so Perp Desk records them for the Matrix coins itself:
+# price / OI / funding every minute (from the market list) and every trade's buy or sell volume (websocket).
+
+MATRIX_FILE = DATA / "matrix.json"
+WHALES_FILE = DATA / "whales.json"
+MX_KEEP = 3 * 24 * 3600          # keep 3 days of readings
+MX_MAX_COINS = 20
+WHALE_MIN = 1_000_000            # "whale" = account worth $1M or more
+WHALE_MAX = 1500                 # biggest active accounts scanned per sweep
+mx = {"coins": ["BTC", "ETH", "SOL", "HYPE"], "hist": {}, "flow": {}, "histSince": {}, "flowSince": {}, "wsError": "", "wsLive": False}
+mx_lock = threading.Lock()
+mx_seen = {}                     # coin -> (deque, set) of recent trade ids, so a resubscribe never counts a trade twice
+whales = {"pos": {}, "value": {}, "sweepStart": 0, "sweepDone": 0, "done": 0, "total": 0}
+
+
+def mx_save():
+    with mx_lock:
+        out = {"coins": mx["coins"], "hist": mx["hist"], "histSince": mx["histSince"], "flowSince": mx["flowSince"],
+               "flow": {c: {str(k): v for k, v in fl.items()} for c, fl in mx["flow"].items()}, "saved": time.time()}
+        raw = json.dumps(out, separators=(",", ":"))
+    MATRIX_FILE.write_text(raw, encoding="utf-8")
+
+
+def mx_load():
+    d = read_json(MATRIX_FILE, None)
+    if not d:
+        return
+    mx["coins"] = d.get("coins") or mx["coins"]
+    mx["hist"] = d.get("hist") or {}
+    mx["flow"] = {c: {int(k): v for k, v in fl.items()} for c, fl in (d.get("flow") or {}).items()}
+    if time.time() - d.get("saved", 0) < 600:          # a quick restart: the readings still count as continuous
+        mx["histSince"], mx["flowSince"] = d.get("histSince") or {}, d.get("flowSince") or {}
+    w = read_json(WHALES_FILE, None)
+    if w:
+        whales.update(pos=w.get("pos") or {}, value=w.get("value") or {}, sweepDone=w.get("sweepDone", 0))
+
+
+def mx_sampler():
+    """Once a minute: price, open interest (in coins) and funding for each Matrix coin."""
+    last_save = time.time()
+    while True:
+        try:
+            rows = {r["coin"]: r for r in all_markets()}
+            now = time.time()
+            with mx_lock:
+                for c in mx["coins"]:
+                    r = rows.get(c)
+                    if not r or not r.get("px"):
+                        continue
+                    h = mx["hist"].setdefault(c, [])
+                    h.append([round(now), r["px"], r.get("oic", 0), r["funding"]])
+                    mx["histSince"].setdefault(c, now)
+                    while h and h[0][0] < now - MX_KEEP:
+                        h.pop(0)
+                    fl = mx["flow"].get(c) or {}
+                    for k in [k for k in fl if k < (now - MX_KEEP) // 60]:
+                        del fl[k]
+            if time.time() - last_save > 300:
+                mx_save()
+                last_save = time.time()
+        except Exception:
+            pass
+        time.sleep(61 - time.time() % 60)
+
+
+class MiniWS:
+    """Just enough of a websocket client (stdlib only) for Hyperliquid's public feed."""
+
+    def __init__(self, host, path):
+        raw = socket.create_connection((host, 443), timeout=20)
+        self.s = ssl.create_default_context().wrap_socket(raw, server_hostname=host)
+        key = base64.b64encode(os.urandom(16)).decode()
+        self.s.sendall((f"GET {path} HTTP/1.1\r\nHost: {host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                        f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+        resp = b""
+        while b"\r\n\r\n" not in resp:
+            chunk = self.s.recv(4096)
+            if not chunk:
+                raise ConnectionError("closed during handshake")
+            resp += chunk
+        head, _, self.buf = resp.partition(b"\r\n\r\n")
+        if b" 101" not in head.split(b"\r\n")[0]:
+            raise ConnectionError(head.split(b"\r\n")[0].decode(errors="replace"))
+
+    def send(self, data, opcode=1):
+        data = data.encode() if isinstance(data, str) else data
+        n, mask = len(data), os.urandom(4)
+        hdr = bytes([0x80 | opcode]) + (bytes([0x80 | n]) if n < 126 else bytes([0xFE]) + struct.pack(">H", n)
+                                         if n < 65536 else bytes([0xFF]) + struct.pack(">Q", n))
+        self.s.sendall(hdr + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
+
+    def _read(self, n):
+        while len(self.buf) < n:
+            chunk = self.s.recv(65536)
+            if not chunk:
+                raise ConnectionError("connection closed")
+            self.buf += chunk
+        out, self.buf = self.buf[:n], self.buf[n:]
+        return out
+
+    def recv(self, wait):
+        """The next text message, or None if nothing arrived within `wait` seconds."""
+        if not self.buf and not self.s.pending() and not select.select([self.s], [], [], wait)[0]:
+            return None
+        msg = b""
+        while True:
+            b1, b2 = self._read(2)
+            n = b2 & 0x7F
+            if n == 126:
+                n = struct.unpack(">H", self._read(2))[0]
+            elif n == 127:
+                n = struct.unpack(">Q", self._read(8))[0]
+            mask = self._read(4) if b2 & 0x80 else None
+            data = self._read(n)
+            if mask:
+                data = bytes(b ^ mask[i % 4] for i, b in enumerate(data))
+            op = b1 & 0x0F
+            if op == 8:
+                raise ConnectionError("server closed the feed")
+            if op == 9:
+                self.send(data, 10)
+                continue
+            if op == 10:
+                continue
+            msg += data
+            if b1 & 0x80:
+                return msg.decode("utf-8", "replace")
+
+
+def mx_trades():
+    """Hyperliquid's trade feed for the Matrix coins: buy vs sell volume per minute (taker side), for CVD."""
+    backoff = 2
+    while True:
+        subs = set()
+        try:
+            ws = MiniWS("api.hyperliquid.xyz", "/ws")
+            mx.update(wsLive=True, wsError="")
+            backoff, last_ping = 2, time.time()
+            while True:
+                want = set(mx["coins"])
+                for c in want - subs:
+                    ws.send(json.dumps({"method": "subscribe", "subscription": {"type": "trades", "coin": c}}))
+                    mx["flowSince"].setdefault(c, time.time())
+                for c in subs - want:
+                    ws.send(json.dumps({"method": "unsubscribe", "subscription": {"type": "trades", "coin": c}}))
+                subs = want
+                if time.time() - last_ping > 40:              # Hyperliquid drops sockets that stay quiet for 60 s
+                    ws.send('{"method":"ping"}')
+                    last_ping = time.time()
+                msg = ws.recv(1.0)
+                if not msg or '"trades"' not in msg[:40]:
+                    continue
+                data = json.loads(msg).get("data") or []
+                with mx_lock:
+                    for t in data:
+                        c = t.get("coin")
+                        if c not in want:
+                            continue
+                        dq, seen = mx_seen.setdefault(c, (collections.deque(maxlen=5000), set()))
+                        if t.get("tid") in seen:
+                            continue
+                        if len(dq) == dq.maxlen:
+                            seen.discard(dq[0])
+                        dq.append(t.get("tid"))
+                        seen.add(t.get("tid"))
+                        b = mx["flow"].setdefault(c, {}).setdefault(int(t["time"] // 60000), [0.0, 0.0])
+                        b[0 if t.get("side") == "B" else 1] += float(t["px"]) * float(t["sz"])
+        except Exception as e:
+            mx.update(wsLive=False, wsError=str(e)[:150])
+            mx["flowSince"].clear()                           # a gap: CVD coverage restarts after reconnecting
+        time.sleep(backoff)
+        backoff = min(60, backoff * 2)
+
+
+def whale_worker():
+    """Reads the positions of the biggest active accounts ($1M+) one by one (~1.2 s apart, light on
+    Hyperliquid's limit). Used for the whale long/short tiebreaker and the liquidation map."""
+    while True:
+        rows = lb_cache["rows"]
+        if not rows:
+            time.sleep(30)
+            continue
+        cand = [r for r in rows if r["value"] >= WHALE_MIN and r["perf"].get("month", {}).get("vlm", 0) > 0
+                and not re.search(r"HLP|Liquidat|Hyperliquidity", r["name"] or "", re.I)]
+        cand = sorted(cand, key=lambda r: -r["value"])[:WHALE_MAX]
+        whales.update(sweepStart=time.time(), done=0, total=len(cand))
+        for i, r in enumerate(cand):
+            a = r["address"]
+            if a not in wallets:                               # tracked wallets come from the live poller instead
+                try:
+                    st = post({"type": "clearinghouseState", "user": a}, retries=1)
+                    pos = {}
+                    for ap in st.get("assetPositions", []):
+                        p = ap["position"]
+                        sz = float(p["szi"])
+                        if sz:
+                            pos[p["coin"]] = [1 if sz > 0 else -1, abs(float(p["positionValue"])),
+                                              float(p["liquidationPx"]) if p.get("liquidationPx") else None]
+                    with mx_lock:
+                        whales["pos"][a] = pos
+                        whales["value"][a] = float((st.get("marginSummary") or {}).get("accountValue") or r["value"])
+                except Exception:
+                    time.sleep(10)
+                time.sleep(1.2)
+            whales["done"] = i + 1
+            if i % 25 == 24:
+                WHALES_FILE.write_text(json.dumps({"pos": whales["pos"], "value": whales["value"],
+                                                   "sweepDone": whales["sweepDone"]}), encoding="utf-8")
+        keep = {r["address"] for r in cand}
+        with mx_lock:
+            for a in [a for a in whales["pos"] if a not in keep]:
+                whales["pos"].pop(a, None)
+                whales["value"].pop(a, None)
+        whales["sweepDone"] = time.time()
+        WHALES_FILE.write_text(json.dumps({"pos": whales["pos"], "value": whales["value"], "sweepDone": whales["sweepDone"]}),
+                               encoding="utf-8")
+        time.sleep(60)
+
+
+_mx_cache = {}   # (kind, coin, extra) -> (at, data)
+
+
+def _cached(key, ttl, fn):
+    hit = _mx_cache.get(key)
+    if hit and time.time() - hit[0] < ttl:
+        return hit[1]
+    try:
+        data = fn()
+    except Exception:
+        return hit[1] if hit else None
+    _mx_cache[key] = (time.time(), data)
+    return data
+
+
+def _thin(arr, n=120):
+    if len(arr) <= n:
+        return arr
+    step = len(arr) / n
+    return [arr[int(i * step)] for i in range(n - 1)] + [arr[-1]]
+
+
+def funding_level(f):        # Hyperliquid funding is per hour; ~0.00125%/h (11% a year) is its usual baseline
+    return "very positive" if f >= 5e-5 else "positive" if f > 1.5e-5 else "negative" if f < -5e-6 else "neutral"
+
+
+MX_TH = {60: (0.4, 0.5, 0.03), 240: (0.8, 1.0, 0.03), 1440: (2.0, 2.5, 0.02)}   # price %, OI %, CVD share of volume
+MX_ROWS = [
+    {"id": 1, "name": "Healthy uptrend", "need": {"p": "up", "oi": "up", "cvd": "up", "f": "neutral"}, "lean": 1,
+     "leanText": "Bullish", "meaning": "New longs are aggressive, room to run."},
+    {"id": 2, "name": "Short squeeze / covering", "need": {"p": "up", "oi": "down", "ft": "falling"}, "lean": -1,
+     "leanText": "Weak rally", "meaning": "Shorts covering, not new buyers: often fades."},
+    {"id": 3, "name": "Limit sellers absorbing", "need": {"p": "up", "oi": "up", "cvd": "down"}, "lean": 0,
+     "leanText": "May stall", "meaning": "Passive sellers soak up the buying: the rally may stall at this level."},
+    {"id": 4, "name": "Crowded longs", "need": {"p": "flat", "oih": "high", "f": "very positive"}, "lean": -1,
+     "leanText": "Long squeeze risk", "meaning": "Longs paying up while price stalls: watch the liquidation levels below."},
+    {"id": 5, "name": "Aggressive new shorts", "need": {"p": "down", "oi": "up", "cvd": "down", "f": "negative"}, "lean": -1,
+     "leanText": "Bearish (squeeze fuel)", "meaning": "Trend down, but shorts paying funding build squeeze fuel."},
+    {"id": 6, "name": "Longs capitulating", "need": {"p": "down", "oi": "down"}, "lean": 1,
+     "leanText": "Bottoming", "meaning": "Longs flushing out: often near a bottom once OI is cleared."},
+]
+
+
+def mx_coin(c, win, mkt):
+    now = time.time()
+    start = now - win * 60
+    th_p, th_oi, th_cvd = MX_TH[win]
+    m = mkt.get(c) or {}
+    px = m.get("px")
+    with mx_lock:
+        hist = list(mx["hist"].get(c, []))
+        fl = dict(mx["flow"].get(c, {}))
+        h_since, f_since = mx["histSince"].get(c), mx["flowSince"].get(c)
+    h_win = [h for h in hist if h[0] >= start]
+    h_cover = (now - max(h_since, h_win[0][0])) / 60 if h_since and h_win else 0
+    h_ok = h_cover >= win * 0.9
+    # price: our own minute readings, or Hyperliquid's candles until we have enough
+    if h_ok:
+        p_series = [[h[0], h[1]] for h in h_win]
+    else:
+        iv = {60: "1m", 240: "5m", 1440: "15m"}[win]
+        cs = _cached(("candles", c, win), 120, lambda: post({"type": "candleSnapshot", "req": {
+            "coin": c, "interval": iv, "startTime": int(start * 1000), "endTime": int(now * 1000)}}, retries=1)) or []
+        p_series = [[k["t"] / 1000, float(k["o"])] for k in cs] + ([[now, px]] if px and cs else [])
+    p0 = p_series[0][1] if p_series else None
+    p_chg = (px / p0 - 1) * 100 if px and p0 else None
+    p_dir = None if p_chg is None else "up" if p_chg >= th_p else "down" if p_chg <= -th_p else "flat"
+    # open interest (coins, so a price move alone doesn't look like new positions)
+    oic = m.get("oic")
+    oi_chg = (oic / h_win[0][2] - 1) * 100 if h_ok and oic and h_win[0][2] else None
+    oi_dir = None if oi_chg is None else "up" if oi_chg >= th_oi else "down" if oi_chg <= -th_oi else "flat"
+    full_span = (now - h_since) / 3600 if h_since and hist else 0
+    oih = None
+    if full_span >= 12 and oic:
+        top = max(h[2] for h in hist if h[0] >= h_since)
+        day = [h for h in hist if h[0] >= now - 86400]
+        d_chg = (oic / day[0][2] - 1) * 100 if full_span >= 23 and day and day[0][2] else 0
+        oih = "high" if oic >= top * 0.97 or d_chg >= 8 else "normal"
+    # funding: now vs the start of the window
+    f_now = m.get("funding")
+    if h_ok:
+        f0 = h_win[0][3]
+    else:
+        fh = _cached(("funding", c), 900, lambda: post({"type": "fundingHistory", "coin": c,
+                                                        "startTime": int((now - 26 * 3600) * 1000)}, retries=1)) or []
+        older = [float(x["fundingRate"]) for x in fh if x["time"] / 1000 <= start + 1800]
+        f0 = older[-1] if older else (float(fh[0]["fundingRate"]) if fh else None)
+    f_lvl = funding_level(f_now) if f_now is not None else None
+    f_tr = None if f_now is None or f0 is None else "falling" if f_now - f0 < -4e-6 else "rising" if f_now - f0 > 4e-6 else "steady"
+    # CVD: taker buys minus taker sells
+    m0, m1 = int(start // 60), int(now // 60)
+    mins = [(k, fl[k]) for k in range(m0, m1 + 1) if k in fl]
+    buy, sell = sum(v[0] for _, v in mins), sum(v[1] for _, v in mins)
+    f_cover = (now - max(f_since, start)) / 60 if f_since else 0
+    cvd_ok = f_since is not None and f_cover >= win * 0.9
+    cvd, vol = buy - sell, buy + sell
+    cvd_dir = None if not cvd_ok or not vol else "up" if cvd / vol >= th_cvd else "down" if cvd / vol <= -th_cvd else "flat"
+    run, cvd_series = 0.0, []
+    for k, v in mins:
+        run += v[0] - v[1]
+        cvd_series.append([k * 60, round(run)])
+    have = {"p": p_dir, "oi": oi_dir, "cvd": cvd_dir, "f": f_lvl, "ft": f_tr, "oih": oih}
+    # which row of the matrix fits
+    best, partial = None, None
+    for row in MX_ROWS:
+        need = row["need"]
+        ok = sum(1 for k, v in need.items() if have[k] == v)
+        unknown = [k for k, v in need.items() if have[k] is None]
+        bad = len(need) - ok - len(unknown)
+        if bad == 0 and not unknown:
+            if not best or len(need) > len(best["need"]):
+                best = row
+        elif have["p"] == need["p"] and bad + len(unknown) == 1 and ok >= 2:
+            if not partial or ok > partial[1]:
+                partial = (row, ok, unknown)
+    if best:
+        signal = dict(best, match="full")
+    elif partial:
+        row, ok, unknown = partial
+        signal = dict(row, match="waiting" if unknown else "partial", missing=unknown)
+    else:
+        signal = {"id": 0, "name": "No clear setup", "lean": 0, "leanText": "Neutral", "match": "none",
+                  "meaning": "Price, OI, CVD and funding don't line up with any row right now."}
+    signal.pop("need", None)
+    # liquidation map from the positions we can see: $1M+ accounts plus your tracked wallets
+    pos = []
+    with mx_lock:
+        for a, ps in whales["pos"].items():
+            p = ps.get(c)
+            if p:
+                pos.append((p[0], p[1], p[2], True))
+    with lock:
+        tracked = [(a, s) for a, s in snapshots.items() if a in wallets]
+    t_long = t_short = 0.0
+    for a, s in tracked:
+        p = (s.get("positions") or {}).get(c)
+        if not p:
+            continue
+        sgn = 1 if p["side"] == "LONG" else -1
+        pos.append((sgn, p["value"], p.get("liq"), (s.get("value") or 0) >= WHALE_MIN))
+        t_long += p["value"] if sgn > 0 else 0
+        t_short += p["value"] if sgn < 0 else 0
+    buckets = {}
+    for sgn, val, liq, _ in pos:
+        if not liq or not px:
+            continue
+        pct = (liq / px - 1) * 100
+        if abs(pct) > 30:
+            continue
+        b = buckets.setdefault(round(pct / 0.25), [0.0, 0.0])
+        b[0 if sgn > 0 else 1] += val
+    liq = [[k * 0.25, round(v[0]), round(v[1])] for k, v in sorted(buckets.items())]
+    def magnet(side, lo, hi):        # biggest 0.5%-wide cluster of long (below) or short (above) liquidations
+        agg = {}
+        for pct, lv, sv in liq:
+            if lo <= pct <= hi:
+                agg[round(pct * 2) / 2] = agg.get(round(pct * 2) / 2, 0) + (lv if side == "long" else sv)
+        if not agg:
+            return None
+        k = max(agg, key=agg.get)
+        floor = max(250_000, 0.0002 * (m.get("oi") or 0))          # too small to pull price anywhere
+        return {"pct": k, "px": px * (1 + k / 100), "usd": round(agg[k])} if agg[k] >= floor else None
+    below, above = magnet("long", -10, 0), magnet("short", 0, 10)
+    w_long = sum(v for s_, v, _, wh in pos if wh and s_ > 0)
+    w_short = sum(v for s_, v, _, wh in pos if wh and s_ < 0)
+    w_n = sum(1 for _, _, _, wh in pos if wh)
+    # votes: matrix, liquidation magnet, whales (the tiebreaker)
+    v_mx = signal["lean"] if signal["match"] in ("full", "partial") else 0
+    v_mag = 0
+    if above or below:
+        v_mag = 1 if (above or {}).get("usd", 0) > (below or {}).get("usd", 0) else -1
+    gross = w_long + w_short
+    # whales only vote with at least 5 positions and a clear (10%+) lean one way
+    v_wh = 0 if w_n < 5 or not gross or abs(w_long - w_short) < 0.1 * gross else (1 if w_long > w_short else -1)
+    if v_mx and v_mx == v_mag:
+        lean, why = v_mx, "matrix and liquidation magnet agree"
+    elif v_wh and (v_mx != v_mag or not v_mx):
+        lean, why = v_wh, "whales break the tie"
+    else:
+        lean, why = v_mx or v_mag, "matrix" if v_mx else "liquidation magnet" if v_mag else "no lean"
+    return {"coin": c, "px": px, "chg24": m.get("chg"), "oiUsd": m.get("oi"), "maxLev": m.get("maxLev"),
+            "price": {"chg": p_chg, "dir": p_dir, "series": _thin([[round(t), v] for t, v in p_series])},
+            "oi": {"chg": oi_chg, "dir": oi_dir, "high": oih, "coverMin": round(h_cover), "spanH": round(full_span, 1),
+                   "series": _thin([[h[0], h[2]] for h in h_win])},
+            "cvd": {"value": cvd, "vol": vol, "buy": buy, "sell": sell, "dir": cvd_dir, "coverMin": round(f_cover),
+                    "series": _thin(cvd_series)},
+            "funding": {"now": f_now, "start": f0, "level": f_lvl, "trend": f_tr},
+            "signal": signal, "have": have,
+            "liq": {"buckets": liq, "above": above, "below": below, "positions": len(pos),
+                    "seenUsd": round(sum(v for _, v, _, _ in pos))},
+            "whales": {"long": w_long, "short": w_short, "n": w_n},
+            "tracked": {"long": t_long, "short": t_short},
+            "votes": {"matrix": v_mx, "magnet": v_mag, "whales": v_wh, "lean": lean, "why": why}}
+
+
+def matrix_view(win):
+    win = win if win in MX_TH else 240
+    mkt = {r["coin"]: r for r in all_markets()}
+    coins = list(mx["coins"])
+    out = []
+    for c in coins:
+        try:
+            out.append(mx_coin(c, win, mkt))
+        except Exception as e:
+            out.append({"coin": c, "error": str(e)[:150]})
+    return {"window": win, "coins": coins, "rows": out,
+            "table": [{k: r[k] for k in ("id", "name", "need", "lean", "leanText", "meaning")} for r in MX_ROWS],
+            "whaleScan": {"done": whales["done"], "total": whales["total"], "sweepDone": whales["sweepDone"],
+                          "accounts": len(whales["pos"])},
+            "feed": {"live": mx["wsLive"], "error": mx["wsError"]}, "now": time.time()}
 
 
 # ---------- HTTP ----------
@@ -969,6 +1407,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(502, {"error": "Couldn't load the picture catalog: " + str(e)[:150]})
         if url.path == "/api/leaderboard":
             return self.send(200, leaderboard_query(q))
+        if url.path == "/api/matrix":
+            try:
+                return self.send(200, matrix_view(int(q.get("window") or 240)))
+            except Exception as e:
+                return self.send(502, {"error": str(e)[:200]})
         if url.path == "/api/info":
             return self.send(200, {"localUrl": f"http://localhost:{PORT}", "remoteUrl": tailnet_url()})
         if url.path == "/api/export":
@@ -978,6 +1421,20 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path = urllib.parse.urlparse(self.path).path
         b = self.body()
+        if path == "/api/matrix/coins":                     # the coin list is shared by every device
+            known = {r["coin"] for r in all_markets()}
+            coins = []
+            for c in b.get("coins") or []:
+                if isinstance(c, str) and c in known and c not in coins:
+                    coins.append(c)
+            coins = coins[:MX_MAX_COINS]
+            with mx_lock:
+                for c in [c for c in mx["coins"] if c not in coins]:      # removed: drop its readings
+                    for k in ("hist", "flow", "histSince", "flowSince"):
+                        mx[k].pop(c, None)
+                mx["coins"] = coins
+            mx_save()
+            return self.send(200, {"ok": True, "coins": coins})
         if path == "/api/wallets/avatar-from-catalog":     # downloads, so not under the lock
             addr = (b.get("address") or "").lower()
             if addr not in wallets or not ADDR_RE.fullmatch(addr):
@@ -1077,7 +1534,12 @@ class Handler(BaseHTTPRequestHandler):
                 # only from this PC (requests through Tailscale carry these headers)
                 if self.headers.get("Tailscale-User-Login") or self.headers.get("X-Forwarded-For"):
                     return self.send(403, {"error": "Stop Perp Desk from the PC it runs on."})
-                threading.Timer(0.3, lambda: os._exit(0)).start()
+                def bye():
+                    try:
+                        mx_save()                   # keep the Matrix readings for next time
+                    finally:
+                        os._exit(0)
+                threading.Timer(0.3, bye).start()
                 return self.send(200, {"ok": True})
             if path == "/api/test-toast":
                 windows_toast("Perp Desk: test", "If you can see this, notifications work.", silent=bool(b.get("silent")))
@@ -1125,6 +1587,9 @@ def main():
             st["style"] = ""
     threading.Thread(target=style_worker, daemon=True).start()
     threading.Thread(target=all_markets, daemon=True).start()      # warm the Monitor's coin list
+    mx_load()                                                       # Matrix: recorded OI / funding / CVD + whale positions
+    for fn in (mx_sampler, mx_trades, whale_worker):
+        threading.Thread(target=fn, daemon=True).start()
     for a in list(wallets):          # tracked wallets first, so the Heatmap is ready soon after start
         st = styles.get(a)
         if not st or "heat" not in st or time.time() - st.get("at", 0) > HEAT_TTL:

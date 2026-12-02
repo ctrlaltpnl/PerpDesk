@@ -135,6 +135,42 @@ table.mon td, #tab-wallets td { font-size: 12px; }
 #fChips .chip b { font-weight: 800; opacity: .7; }
 #fChips .chip b:hover { opacity: 1; color: var(--short); }
 
+/* matrix */
+.mxt-card { margin-bottom: 14px; }
+.mxt th, .mxt td { padding: 6px 10px; font-size: 12px; }
+.mxt td.ar { font: 800 14px var(--mono); text-align: center; width: 64px; }
+.mxt th.ar { text-align: center; }
+.mxt td.mean { white-space: normal; min-width: 260px; }
+.mxt td.mean b { color: var(--ink); }
+.mxt tr.hit td { background: color-mix(in srgb, var(--lime) 10%, transparent); }
+.mxt .xc { display: inline-flex; align-items: center; gap: 4px; border: 2px solid #000; padding: 1px 6px 1px 3px; margin: 1px 3px 1px 0;
+  background: var(--lime); color: var(--on-accent); font: 700 11px var(--mono); cursor: pointer; }
+.mxt .xc.part { background: transparent; color: var(--ink); border-style: dashed; border-color: var(--grey); }
+.up { color: var(--long); } .dn { color: var(--short); } .fl { color: var(--grey); }
+.xcard { overflow: hidden; }
+.xtiles { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 2px solid #000; }
+.xtiles > div { padding: 8px 10px 6px; border-right: 1px solid var(--rowline); min-width: 0; }
+.xtiles > div:last-child { border-right: 0; }
+.xtiles .k { font: 700 10px var(--mono); color: var(--grey); text-transform: uppercase; letter-spacing: .5px; }
+.xtiles .v { font: 800 15px var(--mono); margin-top: 2px; white-space: nowrap; }
+.xtiles .s { font: 600 10px var(--mono); color: var(--grey); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.xtiles svg { display: block; width: 100%; height: 24px; margin-top: 4px; }
+.xsig { padding: 10px 14px; border-bottom: 2px solid #000; display: flex; gap: 12px; align-items: center; }
+.xsig .nm { font: 800 15px var(--mono); }
+.xsig .mn { font-size: 12px; color: var(--grey); margin-top: 2px; }
+.xsig .tag { margin-left: auto; font: 800 11px var(--mono); border: 2px solid #000; padding: 3px 8px; white-space: nowrap; box-shadow: 2px 2px 0 #000; }
+.tag.bull { background: var(--long); color: #04130a; } .tag.bear { background: var(--short); color: #fff; } .tag.neu { background: var(--soft); color: var(--ink); }
+.xliq { padding: 8px 14px 6px; border-bottom: 1px solid var(--rowline); }
+.xliq svg { display: block; width: 100%; height: 110px; }
+.xliq .lbl { display: flex; justify-content: space-between; font: 600 10px var(--mono); color: var(--grey); margin-top: 2px; }
+.xliq .tg { font: 600 11px var(--mono); display: flex; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
+.xwh { padding: 8px 14px; border-bottom: 2px solid #000; font: 600 11px var(--mono); }
+.xwh .bar { margin: 5px 0 4px; }
+.xwh .row { display: flex; justify-content: space-between; gap: 10px; color: var(--grey); }
+.xverd { padding: 9px 14px; font: 700 12px var(--mono); display: flex; gap: 14px; flex-wrap: wrap; align-items: center; background: var(--soft); }
+.xverd .big { font-size: 14px; font-weight: 800; }
+@media (max-width: 760px) { .xtiles { grid-template-columns: repeat(2, 1fr); } }
+
 /* heatmap */
 .heat-card { padding: 4px 16px 18px; overflow: visible; }
 .heat-card h4, .drawer h4 { margin: 16px 0 8px; color: var(--lime); font: 800 11px var(--display); letter-spacing: 1px; text-transform: uppercase; }
@@ -406,6 +442,7 @@ tr.wgroup.fav b { color: #ffd400; }
     <button data-tab="leaders">Leaderboard</button>
     <button data-tab="heat">Heatmap</button>
     <button data-tab="flow">Order Flow</button>
+    <button data-tab="matrix">Matrix</button>
   </nav>
   <div class="spacer"></div>
   <div class="status" id="status">Connecting…</div>
@@ -525,6 +562,29 @@ tr.wgroup.fav b { color: #ffd400; }
     <div class="grid" id="fGrid"></div>
     <p class="hint">Live from Hyperliquid's trade feed. Buys / sells are by the taker (who crossed the spread). Totals and the chart build up while
       Perp Desk is open, up to 2 hours. Book = the top 20 price levels on each side.</p>
+  </section>
+
+  <!-- Matrix: perps positioning (price, OI, CVD, funding) + liquidation map + whale lean -->
+  <section id="tab-matrix" hidden>
+    <div class="toolbar">
+      <input id="xAdd" list="fCoinList" placeholder="Add a coin (BTC, xyz:GOLD…)" style="width:200px">
+      <button class="btn small" id="xAddBtn">+ Add</button>
+      <div class="chips" id="xChips"></div>
+    </div>
+    <div class="toolbar">
+      <div class="chips" id="xWin"><span class="chip" data-w="60">1 hour</span><span class="chip on" data-w="240">4 hours</span><span class="chip" data-w="1440">24 hours</span></div>
+      <select id="xRange" title="How far from the price the liquidation map reaches">
+        <option value="5">Liquidations ±5%</option><option value="10" selected>Liquidations ±10%</option><option value="20">Liquidations ±20%</option></select>
+      <span class="dim" id="xInfo"></span>
+    </div>
+    <div class="card mxt-card"><table class="mxt" id="xTable"></table></div>
+    <div class="grid" id="xGrid"></div>
+    <p class="hint">Read price, open interest, CVD and funding together. OI is in coins (so a price move alone doesn't count), CVD is taker buys
+      minus taker sells, and funding is per hour. Hyperliquid publishes no OI or CVD history, so Perp Desk records them for these coins
+      around the clock while it runs on your PC (kept 3 days); a new coin needs one full window before OI and CVD show.
+      The liquidation map and whale lean use the positions of Hyperliquid's active $1M+ accounts (~1,150) plus your tracked wallets,
+      re-read one by one (a full pass takes about an hour, to stay within Hyperliquid's limits). Whales only vote with 5+ positions,
+      and a liquidation cluster needs $250K+ to count as a magnet. Signals, not advice.</p>
   </section>
 
   <!-- Leaderboard -->
@@ -822,6 +882,7 @@ function showTab(name) {
   if (tab === "live") loadMids().then(render);
   if (tab === "monitor") loadMarkets().then(render);
   if (tab === "flow") { flowConnect(); loadMarkets().then(() => renderFlow(true)); }
+  if (tab === "matrix") { renderMatrix(); loadMarkets().then(fillCoinList); loadMatrix(); }
   render();
 }
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
@@ -1431,6 +1492,131 @@ $("#fGrid").addEventListener("mousedown", () => flowHold = true);
 addEventListener("mouseup", () => setTimeout(() => flowHold = false, 60));
 setInterval(() => { if (!flowHold) renderFlow(); }, 700);
 flowConnect();
+
+// ---------- matrix: price, OI, CVD and funding read together (+ liquidation map and whale lean) ----------
+let xWin = 240, xData = null, xTimer = null;
+try { xWin = +localStorage.getItem("pd.xwin") || 240; $("#xRange").value = localStorage.getItem("pd.xrange") || "10"; } catch {}
+if (![60, 240, 1440].includes(xWin)) xWin = 240;
+if (!$("#xRange").value) $("#xRange").value = "10";
+const markXWin = () => document.querySelectorAll("#xWin .chip").forEach(x => x.classList.toggle("on", +x.dataset.w === xWin));
+markXWin();
+document.querySelectorAll("#xWin .chip").forEach(c => c.onclick = () => { xWin = +c.dataset.w; try { localStorage.setItem("pd.xwin", xWin); } catch {} markXWin(); loadMatrix(); });
+$("#xRange").onchange = () => { try { localStorage.setItem("pd.xrange", $("#xRange").value); } catch {} renderMatrix(); };
+const fillCoinList = () => { if ($("#fCoinList").options.length !== markets.length) $("#fCoinList").innerHTML = markets.map(m => `<option value="${esc(m.coin)}">`).join(""); };
+async function loadMatrix() {
+  clearTimeout(xTimer);
+  if (tab !== "matrix") return;
+  try { xData = await api("/api/matrix?window=" + xWin); } catch (e) { $("#xInfo").innerHTML = `<span class="neg">Couldn't load: ${esc(e.message)}</span>`; }
+  renderMatrix();
+  xTimer = setTimeout(loadMatrix, 15000);
+}
+async function xSetCoins(list) {
+  try { await api("/api/matrix/coins", {coins: list}); } catch (e) { toast("Matrix", e.message); }
+  loadMatrix();
+}
+function xAdd(raw) {
+  let c = (raw || "").trim(); if (!c || !xData) return;
+  const known = markets.find(m => m.coin.toLowerCase() === c.toLowerCase());
+  if (!known) { toast("Not a Hyperliquid coin", c); return; }
+  c = known.coin; $("#xAdd").value = "";
+  if (xData.coins.includes(c)) return;
+  if (xData.coins.length >= 20) { toast("Matrix", "Up to 20 coins; remove one first."); return; }
+  xSetCoins([...xData.coins, c]);
+}
+$("#xAddBtn").onclick = () => xAdd($("#xAdd").value);
+$("#xAdd").onkeydown = e => { if (e.key === "Enter") xAdd($("#xAdd").value); };
+$("#xAdd").onchange = () => { if (mktMap[$("#xAdd").value]) xAdd($("#xAdd").value); };
+const xJump = c => { const el = document.getElementById("xc-" + c.replace(/[^\w]/g, "_")); if (el) el.scrollIntoView({behavior: "smooth", block: "start"}); };
+$("#tab-matrix").addEventListener("click", e => {
+  const d = e.target.closest("[data-xdel]"); if (d) { e.stopPropagation(); if (xData) xSetCoins(xData.coins.filter(x => x !== d.dataset.xdel)); return; }
+  const j = e.target.closest("[data-xjump]"); if (j) xJump(j.dataset.xjump);
+});
+const xArrow = d => d === "up" ? "↑" : d === "down" ? "↓" : d === "flat" ? "→" : "…";
+const xCls = d => d === "up" ? "up" : d === "down" ? "dn" : "fl";
+const xPct = (x, d = 2) => x == null ? "–" : (x > 0 ? "+" : "") + x.toFixed(d) + "%";
+const xFund = f => f == null ? "–" : (f * 100).toFixed(4) + "%/h";
+const xApr = f => f == null ? "" : (f * 24 * 365 * 100).toFixed(0) + "% a year";
+const xWinTxt = w => w === 60 ? "1 hour" : w === 240 ? "4 hours" : "24 hours";
+const xVote = v => v > 0 ? '<span class="up">↑</span>' : v < 0 ? '<span class="dn">↓</span>' : '<span class="fl">–</span>';
+const xLeanTag = (lean, txt) => `<span class="tag ${lean > 0 ? "bull" : lean < 0 ? "bear" : "neu"}">${esc(txt)}</span>`;
+function xLine(s, color) {
+  if (!s || s.length < 2) return "";
+  const ys = s.map(p => p[1]), lo = Math.min(...ys), hi = Math.max(...ys), x0 = s[0][0], x1 = s[s.length - 1][0];
+  const pts = s.map(p => `${((p[0] - x0) / (x1 - x0 || 1) * 120).toFixed(1)},${(22 - (p[1] - lo) / (hi - lo || 1) * 20).toFixed(1)}`).join(" ");
+  return `<svg viewBox="0 0 120 24" preserveAspectRatio="none"><polyline fill="none" stroke="${color}" stroke-width="1.6" vector-effect="non-scaling-stroke" points="${pts}"/></svg>`;
+}
+// what each condition looks like in the table, and in words when one is off
+const NEED_TXT = {p: {up: "↑", down: "↓", flat: "↑ stalls"}, oi: {up: "↑", down: "↓"}, cvd: {up: "↑", down: "↓"}, oih: {high: "high"}};
+const KEY_NAME = {p: "price", oi: "OI", cvd: "CVD", f: "funding", ft: "funding", oih: "OI"};
+const haveTxt = (k, v) => v == null ? "not known yet" : k === "oih" ? (v === "high" ? "near its high" : "not near its high")
+  : k === "f" || k === "ft" ? v : k === "p" && v === "flat" ? "flat" : v === "up" ? "up" : v === "down" ? "down" : "flat";
+function liqMap(r, R) {
+  const L = r.liq, bs = R / 40, bars = {};
+  (L.buckets || []).forEach(([pct, lv, sv]) => { if (Math.abs(pct) > R) return; const k = Math.max(-40, Math.min(39, Math.floor(pct / bs)));
+    const b = bars[k] ||= [0, 0]; b[0] += lv; b[1] += sv; });
+  const maxV = Math.max(1, ...Object.values(bars).map(b => b[0] + b[1]));
+  const W = 600, H = 110, bw = W / 80, X = k => (k + 40) * bw;
+  const rects = Object.entries(bars).map(([k, [lv, sv]]) => { k = +k; const lo = r.px * (1 + k * bs / 100), hi = r.px * (1 + (k + 1) * bs / 100);
+    const hl = lv / maxV * (H - 12), hs = sv / maxV * (H - 12);
+    return `<g><title>${px(lo)} – ${px(hi)}: ${lv ? money(lv) + " of longs" : ""}${lv && sv ? ", " : ""}${sv ? money(sv) + " of shorts" : ""} get liquidated</title>
+      ${lv ? `<rect x="${(X(k) + .5).toFixed(1)}" width="${(bw - 1).toFixed(1)}" y="${(H - hl).toFixed(1)}" height="${hl.toFixed(1)}" fill="var(--short)"/>` : ""}
+      ${sv ? `<rect x="${(X(k) + .5).toFixed(1)}" width="${(bw - 1).toFixed(1)}" y="${(H - hl - hs).toFixed(1)}" height="${hs.toFixed(1)}" fill="var(--long)"/>` : ""}</g>`; }).join("");
+  const mark = (m, color) => { if (!m || Math.abs(m.pct) > R) return ""; const x = X(Math.floor(m.pct / bs)) + bw / 2;
+    return `<path d="M${(x - 5).toFixed(1)},1 L${(x + 5).toFixed(1)},1 L${x.toFixed(1)},9 Z" fill="${color}" stroke="#000" stroke-width="1"/>`; };
+  return `<div class="tg"><span>${L.below ? `<span class="dn">▼ ${money(L.below.usd)} of longs</span> liquidate near ${px(L.below.px)} (${xPct(L.below.pct, 1)})` : '<span class="dim">No long clusters below</span>'}</span>
+      <span style="text-align:right">${L.above ? `<span class="up">▲ ${money(L.above.usd)} of shorts</span> near ${px(L.above.px)} (${xPct(L.above.pct, 1)})` : '<span class="dim">No short clusters above</span>'}</span></div>
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${rects}<line x1="${W / 2}" x2="${W / 2}" y1="0" y2="${H}" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="4 3"/>
+      ${mark(L.below, "var(--short)")}${mark(L.above, "var(--long)")}</svg>
+    <div class="lbl"><span>−${R}% · ${px(r.px * (1 - R / 100))}</span><span>price ${px(r.px)}</span><span>${px(r.px * (1 + R / 100))} · +${R}%</span></div>
+    <div class="lbl"><span>Red = longs liquidated (below price) · green = shorts (above). From ${L.positions} positions worth ${money(L.seenUsd)}${r.oiUsd ? ` (${Math.min(100, L.seenUsd / r.oiUsd * 100).toFixed(0)}% of OI)` : ""}.</span></div>`;
+}
+function renderMatrix() {
+  if (tab !== "matrix") return;
+  fillCoinList();
+  const D = xData; if (!D) { $("#xGrid").innerHTML = `<div class="empty card">Loading the matrix…</div>`; return; }
+  $("#xChips").innerHTML = D.coins.map(c => `<span class="chip on" data-xjump="${esc(c)}" title="Jump to ${esc(c)}">${coinIcon(c, 14)}${esc(c)} <b data-xdel="${esc(c)}" title="Remove ${esc(c)}">✕</b></span>`).join("");
+  const ws = D.whaleScan;
+  $("#xInfo").innerHTML = `<span class="fdot ${D.feed.live ? "on" : ""}"></span> Trade feed ${D.feed.live ? "live" : "reconnecting…"} · whales: ` +
+    (!ws.total ? "waiting for Hyperliquid's leaderboard" : ws.done < ws.total ? `reading ${ws.done}/${ws.total} accounts` : "all read") +
+    `${ws.sweepDone ? ` · last full read ${ago(ws.sweepDone, D.now)} ago` : ws.total ? " · first read in progress" : ""} · ${ws.accounts} with positions`;
+  // the reference table, with each coin placed on the row it fits now
+  const byRow = {}; D.rows.forEach(r => { if (r.signal && r.signal.id && r.signal.match !== "waiting") (byRow[r.signal.id] ||= []).push(r); });
+  const cell = (row, k) => { const n = row.need; const v = k === "oi" ? (n.oi ? NEED_TXT.oi[n.oi] : n.oih ? "high" : "—") : k === "f" ? (n.f || n.ft || "—") : n[k] ? NEED_TXT[k][n[k]] : "—";
+    const c = v.startsWith("↑") ? "up" : v.startsWith("↓") ? "dn" : "fl"; return `<td class="ar ${c}">${esc(v)}</td>`; };
+  $("#xTable").innerHTML = `<thead><tr><th class="ar">Price</th><th class="ar">OI</th><th class="ar">CVD</th><th class="ar">Funding</th><th>Meaning</th><th>Coins now (${xWinTxt(D.window)})</th></tr></thead><tbody>` +
+    D.table.map(row => `<tr class="${byRow[row.id] ? "hit" : ""}">${cell(row, "p")}${cell(row, "oi")}${cell(row, "cvd")}${cell(row, "f")}
+      <td class="mean"><b>${esc(row.name)}:</b> ${esc(row.meaning)}</td>
+      <td>${(byRow[row.id] || []).map(r => `<span class="xc ${r.signal.match === "full" ? "" : "part"}" data-xjump="${esc(r.coin)}" title="${r.signal.match === "full" ? "Fits this row" : "Fits this row except one condition"}">${coinIcon(r.coin, 13)}${esc(r.coin)}${r.signal.match === "full" ? "" : " ~"}</span>`).join("")}</td></tr>`).join("") + "</tbody>";
+  if (!D.rows.length) { $("#xGrid").innerHTML = `<div class="empty card">Add a coin above to start.</div>`; return; }
+  const R = +$("#xRange").value, win = D.window;
+  $("#xGrid").innerHTML = D.rows.map(r => {
+    if (r.error) return `<div class="card xcard"><div class="coin-head"><h3>${coinIcon(r.coin, 22)}${esc(r.coin)}</h3></div><div class="empty">${esc(r.error)}</div></div>`;
+    const P = r.price, O = r.oi, C = r.cvd, F = r.funding, S = r.signal, V = r.votes, Wh = r.whales;
+    const building = cov => `<div class="v fl">…</div><div class="s">recording: ${Math.min(cov, win)}/${win} min</div>`;
+    const off = S.match === "partial" || S.match === "waiting" ? Object.entries((D.table.find(t => t.id === S.id) || {}).need || {}).filter(([k, v]) => r.have[k] !== v)
+      .map(([k, v]) => `${KEY_NAME[k]} is ${haveTxt(k, r.have[k])}${r.have[k] == null ? "" : `, not ${k === "oih" ? "near its high" : k === "p" && v === "flat" ? "stalling" : v}`}`) : [];
+    const matchTxt = S.match === "full" ? `Fits row ${S.id}` : S.match === "partial" ? `Closest: row ${S.id}, but ${off.join("; ")}` : S.match === "waiting" ? `Could be row ${S.id} (${off.join("; ")})` : "";
+    const gross = Wh.long + Wh.short, net = Wh.long - Wh.short;
+    const leanTxt = V.lean > 0 ? "LEANS UP" : V.lean < 0 ? "LEANS DOWN" : "NO LEAN";
+    return `<div class="card xcard" id="xc-${r.coin.replace(/[^\w]/g, "_")}">
+      <div class="coin-head"><h3>${coinIcon(r.coin, 22)}${esc(r.coin)}</h3><span class="mono coin-px">${px(r.px)}</span>${r.chg24 != null ? `<span class="${cls(r.chg24)}">${xPct(r.chg24)} 24h</span>` : ""}
+        <div class="spacer"></div><span class="dim">last ${xWinTxt(win)}</span></div>
+      <div class="xtiles">
+        <div><div class="k">Price</div><div class="v ${xCls(P.dir)}">${xArrow(P.dir)} ${xPct(P.chg)}</div><div class="s">${P.dir === "flat" ? "flat / stalling" : P.dir || ""}</div>${xLine(P.series, "var(--ink)")}</div>
+        <div><div class="k">Open interest</div>${O.dir ? `<div class="v ${xCls(O.dir)}">${xArrow(O.dir)} ${xPct(O.chg)}</div><div class="s">${money(r.oiUsd)}${O.high === "high" ? " · near its high" : ""}</div>` : building(O.coverMin)}${xLine(O.series, "var(--violet)")}</div>
+        <div><div class="k">CVD</div>${C.dir ? `<div class="v ${xCls(C.dir)}">${xArrow(C.dir)} ${money(C.value, 1)}</div><div class="s">${C.vol ? (C.value / C.vol * 100).toFixed(1) : 0}% of ${money(C.vol)} traded</div>` : building(C.coverMin)}${xLine(C.series, C.value >= 0 ? "var(--long)" : "var(--short)")}</div>
+        <div><div class="k">Funding</div><div class="v ${F.level === "very positive" ? "neg" : F.level === "negative" ? "pos" : ""}">${xFund(F.now)}</div><div class="s">${esc(F.level || "")}${F.trend ? " · " + F.trend : ""} · ${xApr(F.now)}</div></div>
+      </div>
+      <div class="xsig"><div><div class="nm">${esc(S.name)}</div><div class="mn">${esc(S.meaning)}${matchTxt ? ` <span class="dim">· ${esc(matchTxt)}</span>` : ""}</div></div>${xLeanTag(S.match === "full" || S.match === "partial" ? S.lean : 0, S.leanText)}</div>
+      <div class="xliq">${liqMap(r, R)}</div>
+      <div class="xwh"><div class="row"><span>Whales ($1M+, ${Wh.n} positions) <b class="pos">${money(Wh.long)}</b> long</span><span><b class="neg">${money(Wh.short)}</b> short</span></div>
+        <div class="bar"><div style="width:${gross ? (Wh.long / gross * 100).toFixed(1) : 50}%"></div></div>
+        <div class="row"><span>${gross ? `Net ${net >= 0 ? "long" : "short"} ${money(Math.abs(net))}${r.oiUsd ? ` (${(Math.abs(net) / r.oiUsd * 100).toFixed(1)}% of OI)` : ""}, so everyone else is net ${net >= 0 ? "short" : "long"}` : "No whale positions seen yet"}</span>
+          <span>Your wallets ${money(r.tracked.long)} L / ${money(r.tracked.short)} S</span></div></div>
+      <div class="xverd">${xLeanTag(V.lean, leanTxt)}<span>Matrix ${xVote(V.matrix)}</span><span>Liq magnet ${xVote(V.magnet)}</span><span>Whales ${xVote(V.whales)}</span><span class="dim">${esc(V.why)}</span></div>
+    </div>`;
+  }).join("");
+}
 
 // ---------- heatmap: what time traders trade ----------
 const TZH = Math.round(-new Date().getTimezoneOffset() / 60);       // hours to add to UTC for your local time
