@@ -11,3 +11,7 @@ config.json
 wallets.txt
 *.log
 __pycache__/
+
+# Setup program build (run build-installer.ps1)
+build/
+dist/

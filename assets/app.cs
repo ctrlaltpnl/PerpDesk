@@ -88,7 +88,10 @@ static class Program
     public static bool EnsureServer()
     {
         if (ServerUp()) return true;
-        if (!TryStart("pythonw", true) && !TryStart("pyw", true) && !TryStart("python", true)) return false;
+        // the setup program ships its own Python in python\; otherwise use the one installed on this PC
+        string bundled = Path.Combine(Dir, "python", "pythonw.exe");
+        if (!(File.Exists(bundled) && TryStart(bundled, true)) &&
+            !TryStart("pythonw", true) && !TryStart("pyw", true) && !TryStart("python", true)) return false;
         for (int i = 0; i < 60; i++) { if (ServerUp()) return true; Thread.Sleep(500); }
         return false;
     }

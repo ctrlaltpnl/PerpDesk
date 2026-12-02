@@ -28,12 +28,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+# Installed with the setup program (it leaves installed.txt next to this file): everything you save goes to
+# %LOCALAPPDATA%\PerpDesk, so updates and uninstalls never touch it. Run from a downloaded folder: saved next to it.
+INSTALLED = (HERE / "installed.txt").exists()
+USER_DIR = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "PerpDesk"
 # wallets.txt and config.json live outside the app folder (shared with Perp Pings); PERP_DESK_CONFIG_DIR moves them
-PINGS = Path(os.environ.get("PERP_DESK_CONFIG_DIR") or (HERE.parent / "perp-pings"))
+PINGS = Path(os.environ.get("PERP_DESK_CONFIG_DIR") or (USER_DIR / "config" if INSTALLED else HERE.parent / "perp-pings"))
 WALLETS_FILE = PINGS / "wallets.txt"
 CONFIG_FILE = PINGS / "config.json"
-DATA = HERE / "data"
-DATA.mkdir(exist_ok=True)
+DATA = USER_DIR / "data" if INSTALLED else HERE / "data"
+DATA.mkdir(parents=True, exist_ok=True)
 EVENTS_FILE = DATA / "events.json"
 MUTED_FILE = DATA / "muted.json"
 LB_FILE = DATA / "leaderboard.json"
@@ -83,7 +87,7 @@ def load_config():
 
 
 def save_config(cfg):
-    PINGS.mkdir(exist_ok=True)
+    PINGS.mkdir(parents=True, exist_ok=True)
     CONFIG_FILE.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
 
 
@@ -107,7 +111,7 @@ def load_wallets():
 
 
 def save_wallets():
-    PINGS.mkdir(exist_ok=True)
+    PINGS.mkdir(parents=True, exist_ok=True)
     lines = ["# Hyperliquid wallets to watch: address, a space, then the name you want in the ping.",
              "# Edited by Perp Desk and Perp Pings. One wallet per line."]
     lines += [f"{a} {l}" for a, l in wallets.items()]

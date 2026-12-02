@@ -31,9 +31,22 @@ account or API key.
   its size. Other devices on your [Tailscale](https://tailscale.com) network can open the same page.
 <img width="1232" height="1032" alt="image" src="https://github.com/user-attachments/assets/61ec3231-0e05-493d-90e4-590427cc5f80" />
 
-## Run it
+## Install (Windows 10/11)
 
-Needs Windows 10/11 and Python 3.10+ (nothing to `pip install`).
+Download **PerpDesk-Setup.exe** from [Releases](https://github.com/ctrlaltpnl/PerpDesk/releases/latest) and run it. It installs
+for your Windows user only (no admin needed), brings its own Python, and adds Start menu and desktop shortcuts. Your wallets
+and settings are kept in `%LOCALAPPDATA%\PerpDesk`, so updating or uninstalling never deletes them. The setup program isn't
+code-signed, so the first time Windows may say "Windows protected your PC": click **More info**, then **Run anyway**.
+
+To build the setup program yourself: install [Inno Setup](https://jrsoftware.org/isdl.php), then
+
+```powershell
+powershell -ExecutionPolicy Bypass -File build-installer.ps1 -Version 1.0.0
+```
+
+## Run it from the code
+
+Needs Windows 10/11 (or a Mac, without notifications) and Python 3.10+ (nothing to `pip install`).
 
 ```powershell
 python -X utf8 server.py

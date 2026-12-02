@@ -1,10 +1,13 @@
 # Builds "Perp Desk.exe" (the desktop window around the tracker) with the C# compiler that ships with Windows.
 # The first time, it downloads Microsoft's WebView2 SDK from nuget.org and copies the three DLLs it needs into app\.
 #   powershell -ExecutionPolicy Bypass -File build.ps1
+# -Out puts the exe somewhere else (build-installer.ps1 uses it, so a running Perp Desk.exe doesn't block the build).
+param([string]$Out = "")
 $ErrorActionPreference = "Stop"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $app = Join-Path $here "app"
 $version = "1.0.2903.40"
+if (-not $Out) { $Out = Join-Path $here "Perp Desk.exe" }
 
 $need = "Microsoft.Web.WebView2.Core.dll", "Microsoft.Web.WebView2.WinForms.dll", "WebView2Loader.dll"
 if (($need | Where-Object { -not (Test-Path (Join-Path $app $_)) }).Count) {
@@ -26,6 +29,6 @@ $csc = Join-Path $env:WINDIR "Microsoft.NET\Framework64\v4.0.30319\csc.exe"
     /win32icon:"$here\assets\perp-desk.ico" `
     /r:"$app\Microsoft.Web.WebView2.Core.dll" /r:"$app\Microsoft.Web.WebView2.WinForms.dll" `
     /r:System.Windows.Forms.dll /r:System.Drawing.dll `
-    /out:"$here\Perp Desk.exe" "$here\assets\app.cs"
+    /out:"$Out" "$here\assets\app.cs"
 if ($LASTEXITCODE -ne 0) { throw "Build failed" }
-Write-Host "Built: $here\Perp Desk.exe"
+Write-Host "Built: $Out"
