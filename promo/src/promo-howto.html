@@ -1,0 +1,27 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<style>
+  .frame { padding-top: 84px; }
+  h2 { margin-bottom: 70px; max-width: 14ch; }
+  .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px; }
+  .step { position: relative; padding-top: 28px; border-top: 3px solid var(--reef); }
+  .step.on { border-top-color: var(--seafoam); }
+  .n { font-family: var(--display); font-variation-settings: "wdth" 88, "opsz" 72; font-weight: 640; font-size: 96px; line-height: .8;
+    color: var(--seafoam); margin-bottom: 26px; letter-spacing: -.04em; }
+  .step h3 { font-family: var(--display); font-variation-settings: "wdth" 90, "opsz" 36; font-weight: 600; font-size: 34px; letter-spacing: -.02em; margin-bottom: 12px; }
+  .step p { color: #c4c4c4; font-size: 20px; line-height: 1.4; }
+  .tip { margin-top: 56px; display: inline-flex; gap: 16px; align-items: center; background: var(--kelp); border: 1px solid var(--edge); border-radius: 999px; padding: 16px 28px 16px 18px; font-size: 20px; color: #c4c4c4; }
+  .tip b { color: var(--abyss); background: var(--seafoam); border-radius: 999px; padding: 4px 14px; font-weight: 600; font-size: 17px; }
+</style></head>
+<body><div class="frame">
+  <h2 class="display">Up and running in four steps</h2>
+  <div class="steps">
+    <div class="step on"><div class="n">1</div><h3>Install it</h3><p>Download the setup file and click through. It brings everything it needs, no Python or admin rights.</p></div>
+    <div class="step on"><div class="n">2</div><h3>Follow wallets</h3><p>Paste a wallet address, or press + Track on any trader in the Leaderboard.</p></div>
+    <div class="step on"><div class="n">3</div><h3>Get pinged</h3><p>A pop-up and a sound the moment one of them opens, adds to, cuts or closes a position.</p></div>
+    <div class="step on"><div class="n">4</div><h3>Read before you act</h3><p>Check Order Flow and the Matrix to see whether a move has real buyers behind it.</p></div>
+  </div>
+  <div class="tip"><b>Tip</b>Star your best traders. The footer counts how many positions your favorites have open.</div>
+  <div class="foot"><img src="pixel-logo-32.png" alt=""><span class="wm">perp desk</span><span class="fine">Not affiliated with Hyperliquid. Not financial advice.</span></div>
+</div><script src="stars.js"></script>
+</body></html>

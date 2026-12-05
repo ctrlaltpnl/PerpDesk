@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<defs><clipPath id="c"><circle cx="50" cy="50" r="50"/></clipPath></defs>
+<g clip-path="url(#c)">
+<rect width="100" height="100" fill="#e9eef1"/>
+<path d="M23 44 C19 14 81 14 77 44 L82 96 L66 90 L63 62 L37 62 L34 90 L18 96 Z" fill="#121418"/>
+<rect x="44" y="68" width="12" height="16" fill="#eacabb"/>
+<path d="M14 104 C16 88 32 82 50 82 C68 82 84 88 86 104 Z" fill="#2a2e34"/>
+<path d="M44 82 L50 90 L56 82" fill="none" stroke="#ffffff22" stroke-width="2"/>
+<path d="M30 42 C30 64 40 74 50 76 C60 74 70 64 70 42 C70 28 30 28 30 42 Z" fill="#f7e4d9"/>
+<ellipse cx="36.5" cy="61.5" rx="3.6" ry="1.8" fill="#ff9aa8" opacity=".45"/>
+<ellipse cx="63.5" cy="61.5" rx="3.6" ry="1.8" fill="#ff9aa8" opacity=".45"/>
+<ellipse cx="41" cy="53" rx="5.6" ry="6.6" fill="#fff"/>
+<ellipse cx="41" cy="54" rx="4.2" ry="5.6" fill="#6cbfe0"/>
+<ellipse cx="41" cy="55" rx="2.2" ry="3.2" fill="#1b1b1f"/>
+<circle cx="39.4" cy="51.2" r="1.7" fill="#fff"/><circle cx="42.8" cy="57" r=".8" fill="#fff"/>
+<path d="M34.6 48.6 Q41 44.4 47.4 48.6" stroke="#1b1b1f" stroke-width="2.4" fill="none" stroke-linecap="round"/><ellipse cx="59" cy="53" rx="5.6" ry="6.6" fill="#fff"/>
+<ellipse cx="59" cy="54" rx="4.2" ry="5.6" fill="#6cbfe0"/>
+<ellipse cx="59" cy="55" rx="2.2" ry="3.2" fill="#1b1b1f"/>
+<circle cx="57.4" cy="51.2" r="1.7" fill="#fff"/><circle cx="60.8" cy="57" r=".8" fill="#fff"/>
+<path d="M52.6 48.6 Q59 44.4 65.4 48.6" stroke="#1b1b1f" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+<path d="M36 43.5 Q41 41.5 46 43" stroke="#121418" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+<path d="M54 43 Q59 41.5 64 43.5" stroke="#121418" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+<path d="M47.5 65.5 Q50 67.2 52.5 65.5" stroke="#a5605f" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+<path d="M29 40 C26 54 27 63 30 72 L34.5 57 L34 42 Z" fill="#22252b"/><path d="M71 40 C74 54 73 63 70 72 L65.5 57 L66 42 Z" fill="#22252b"/>
+<path d="M27 48 C24 17 76 17 73 48 L67 44 L61 48 L55 43.5 L49 48 L43 43.5 L37 48 Z" fill="#22252b"/>
+
+</g></svg>

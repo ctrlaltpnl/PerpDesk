@@ -1,0 +1,54 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<style>
+  .frame { display: grid; grid-template-columns: 430px 1fr; gap: 64px; padding-top: 80px; }
+  h2 { margin-bottom: 30px; }
+  .lede { max-width: 26ch; margin-bottom: 40px; }
+  .note { display: grid; grid-template-columns: 34px 1fr; gap: 14px; color: #c4c4c4; font-size: 19px; line-height: 1.4; margin-bottom: 22px; max-width: 36ch; }
+  .note svg { width: 30px; height: 30px; margin-top: 2px; }
+  .table { background: var(--kelp); border: 1px solid var(--edge); border-radius: 28px; padding: 14px 30px 18px; align-self: start; box-shadow: 0 30px 60px -30px rgba(0, 0, 0, .8); }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: center; font: 500 16px var(--body); color: var(--tide); padding: 14px 0 12px; border-bottom: 1px solid var(--reef); }
+  th.l { text-align: left; padding-left: 18px; }
+  td { padding: 15px 0; border-bottom: 1px solid var(--reef); vertical-align: middle; }
+  tr:last-child td { border-bottom: 0; }
+  td.a { text-align: center; width: 92px; font: 700 26px var(--body); }
+  td.a small { display: block; font-size: 13px; font-weight: 500; color: var(--tide); margin-top: 1px; }
+  td.m { padding-left: 18px; }
+  td.m b { display: block; font-family: var(--display); font-variation-settings: "wdth" 90, "opsz" 36; font-weight: 600; font-size: 24px; letter-spacing: -.015em; }
+  td.m span { color: #a8a8a8; font-size: 17px; }
+  .up { color: var(--seafoam); } .dn { color: var(--coral); } .na { color: #3a3e42; font-weight: 500; }
+  tr.hit td { background: rgba(169, 220, 236, .07); }
+  tr.hit td:first-child { border-radius: 14px 0 0 14px; } tr.hit td:last-child { border-radius: 0 14px 14px 0; }
+</style></head>
+<body><div class="frame">
+  <div>
+    <h2 class="display">Read positioning, not just price</h2>
+    <p class="lede">The Matrix lines up four numbers for each coin and names the setup they add up to.</p>
+    <div class="note"><svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="13" fill="none" stroke="#a9dcec" stroke-width="2.5"/><circle cx="15" cy="15" r="5" fill="#a9dcec"/></svg>
+      <span>Liquidation clusters act like magnets. Price tends to drift toward big piles of them.</span></div>
+    <div class="note"><svg viewBox="0 0 30 30"><path d="M4 22 Q15 4 26 22" fill="none" stroke="#a9dcec" stroke-width="2.5" stroke-linecap="round"/><circle cx="15" cy="13" r="3.5" fill="#a9dcec"/></svg>
+      <span>When the signals disagree, the side the whales lean toward breaks the tie.</span></div>
+  </div>
+  <div class="table">
+    <table>
+      <thead><tr><th>Price</th><th>Open interest</th><th>CVD</th><th>Funding</th><th class="l">What it usually means</th></tr></thead>
+      <tbody>
+        <tr class="hit"><td class="a up">↑</td><td class="a up">↑</td><td class="a up">↑</td><td class="a"><small>neutral</small></td>
+          <td class="m"><b>Healthy uptrend</b><span>New buyers are pushing. Room to run.</span></td></tr>
+        <tr><td class="a up">↑</td><td class="a dn">↓</td><td class="a na">–</td><td class="a"><small>falling</small></td>
+          <td class="m"><b>Short squeeze</b><span>Shorts covering, not new buyers. Often fades.</span></td></tr>
+        <tr><td class="a up">↑</td><td class="a up">↑</td><td class="a dn">↓</td><td class="a na">–</td>
+          <td class="m"><b>Sellers absorbing</b><span>Big sellers soak up the buying. May stall here.</span></td></tr>
+        <tr><td class="a">→<small>stalls</small></td><td class="a up">↑<small>high</small></td><td class="a na">–</td><td class="a"><small>very high</small></td>
+          <td class="m"><b>Crowded longs</b><span>Longs paying up. Watch liquidations below.</span></td></tr>
+        <tr><td class="a dn">↓</td><td class="a up">↑</td><td class="a dn">↓</td><td class="a"><small>negative</small></td>
+          <td class="m"><b>Aggressive shorts</b><span>Trend down, but squeeze fuel is building.</span></td></tr>
+        <tr><td class="a dn">↓</td><td class="a dn">↓</td><td class="a na">–</td><td class="a na">–</td>
+          <td class="m"><b>Longs giving up</b><span>Often near a bottom once open interest clears.</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="foot"><img src="pixel-logo-32.png" alt=""><span class="wm">perp desk</span><span class="fine">Not affiliated with Hyperliquid. Not financial advice.</span></div>
+</div><script src="stars.js"></script>
+</body></html>

@@ -1,0 +1,32 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<style>
+  .frame { display: grid; grid-template-columns: 470px 1fr; gap: 80px; padding-top: 64px; }
+  h2 { margin-bottom: 30px; }
+  .extra { color: #c4c4c4; font-size: 21px; max-width: 24ch; margin-top: 8px; }
+  .extra b { color: var(--foam); font-weight: 600; }
+  ul { list-style: none; }
+  li { display: grid; grid-template-columns: 250px 1fr; gap: 30px; align-items: baseline; padding: 12px 0; border-top: 1px solid var(--reef); }
+  li:last-child { border-bottom: 1px solid var(--reef); }
+  li .name { font-family: var(--display); font-variation-settings: "wdth" 90, "opsz" 36; font-weight: 600; font-size: 34px; letter-spacing: -.02em; }
+  li .name i { font-style: normal; display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-left: 12px; vertical-align: middle;
+    position: relative; top: -4px; }
+  li p { color: #c4c4c4; font-size: 20px; line-height: 1.35; }
+</style></head>
+<body><div class="frame">
+  <div>
+    <h2 class="display">Seven tabs.<br>One desk.</h2>
+    <p class="extra">Plus <b>custom alert sounds</b>, <b>favorites</b>, <b>ten themes</b>, and the same desk on your <b>phone or laptop</b> over your private network.</p>
+  </div>
+  <ul>
+    <li><span class="name">Wallets</span><p>Follow any wallet: account size, open positions, a PnL calendar and a hover profile card.</p></li>
+    <li><span class="name">Live Trades</span><p>Every open, add, cut, close and flip as it happens, with live PnL.</p></li>
+    <li><span class="name">Monitor</span><p>Every Hyperliquid market grouped by type, and who you follow is long or short in each.</p></li>
+    <li><span class="name">Leaderboard</span><p>Find traders by account size, profit, trading style and the coin they trade most.</p></li>
+    <li><span class="name">Heatmap</span><p>The hours and days your traders usually trade, in your own time zone.</p></li>
+    <li><span class="name">Order Flow</span><p>Live buys vs sells, delta, big trades and the order book for coins you pick.</p></li>
+    <li><span class="name">Matrix</span><p>Price, open interest, CVD and funding read together, with liquidation targets.</p></li>
+  </ul>
+  <div class="foot"><img src="pixel-logo-32.png" alt=""><span class="wm">perp desk</span><span class="fine">Not affiliated with Hyperliquid. Not financial advice.</span></div>
+</div><script src="stars.js"></script>
+</body></html>

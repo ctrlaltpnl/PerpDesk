@@ -1,0 +1,48 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<style>
+  /* 4K desktop wallpaper: the ASCII pixel logo on a black, starry sky, wordmark and slogan under it */
+  html, body { width: 3840px; height: 2160px; overflow: hidden; }
+  body { background: #000; }
+  canvas { position: fixed; inset: 0; }
+  .stage { position: relative; height: 2160px; display: flex; flex-direction: column; align-items: center; justify-content: center; padding-bottom: 20px; }
+  /* about 290px square on the 4K image (the size marked on the desktop screenshot) */
+  pre { margin: 0; font: 700 8.2px/1.1 Consolas, monospace; letter-spacing: 0;
+    text-shadow: 0 0 5px rgba(255, 255, 255, .25); filter: grayscale(1) brightness(1.12); }   /* black and white */
+  .wordmark { margin-top: 80px; font-family: var(--display); font-variation-settings: "wdth" 96, "opsz" 72; font-weight: 500;
+    font-size: 190px; letter-spacing: -.025em; line-height: 1; color: #fff; }
+  .slogan { margin-top: 36px; font: 400 52px var(--body); color: #a9dcec;   /* light blue, close to the pixel logo's pale tones */
+  letter-spacing: -.005em; }
+  .sub { margin-top: 18px; font: 400 32px var(--body); color: rgba(255, 255, 255, .55); }
+</style></head>
+<body>
+<canvas id="sky" width="3840" height="2160"></canvas>
+<div class="stage">
+  <pre id="art"></pre>
+  <div class="wordmark">perp desk</div>
+  <div class="slogan">The trading floor, at your desk.</div>
+  <div class="sub">Whale wallets and live order flow on Hyperliquid</div>
+</div>
+<script src="ascii-art.js"></script>
+<script>
+  document.getElementById("art").innerHTML = window.ASCII_ART;
+
+  // stars: the same sky every render (seeded), thinner around the logo and text so they stay readable
+  let seed = 20261202; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const W = 3840, H = 2160, g = document.getElementById("sky").getContext("2d");
+  const clear = (x, y) => { const dx = (x - W / 2) / 900, dy = (y - H / 2) / 900; return Math.min(1, Math.sqrt(dx * dx + dy * dy)); };
+  for (let i = 0; i < 2600; i++) {
+    const x = rnd() * W, y = rnd() * H, k = clear(x, y);
+    if (rnd() > k * k + .08) continue;                       // fewer stars near the middle
+    const big = rnd() < .04, r = big ? 1.6 + rnd() * 1.6 : .5 + rnd() * 1.1;
+    const a = (big ? .75 : .25 + rnd() * .55) * (.35 + .65 * k);
+    const tint = "255,255,255";
+    if (big) {                                               // a soft halo on the bright ones
+      const h = g.createRadialGradient(x, y, 0, x, y, r * 6);
+      h.addColorStop(0, `rgba(${tint},${a * .35})`); h.addColorStop(1, `rgba(${tint},0)`);
+      g.fillStyle = h; g.beginPath(); g.arc(x, y, r * 6, 0, 7); g.fill();
+    }
+    g.fillStyle = `rgba(${tint},${a})`; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  }
+</script>
+</body></html>

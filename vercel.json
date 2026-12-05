@@ -1,0 +1,18 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "",
+  "buildCommand": "node web/build.mjs",
+  "outputDirectory": "web/dist",
+  "rewrites": [
+    { "source": "/chart", "destination": "/chart.html" },
+    { "source": "/coin/:file", "destination": "https://app.hyperliquid.xyz/coins/:file" },
+    { "source": "/sitelogo/jupiter", "destination": "https://jup.ag/favicon-96x96.png" },
+    { "source": "/sitelogo/axiom", "destination": "https://axiom.trade/favicon.ico" },
+    { "source": "/sitelogo/ourbit", "destination": "https://www.ourbit.com/sites/favicon.ico" },
+    { "source": "/pinterest/boards/:user/:board/pins/", "destination": "https://widgets.pinterest.com/v3/pidgets/boards/:user/:board/pins/" }
+  ],
+  "headers": [
+    { "source": "/(engine.js|index.html|chart.html)?", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
+  ]
+}

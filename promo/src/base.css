@@ -1,0 +1,43 @@
+@import url("https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,300..800&family=Geist:wght@400..700&display=block");
+
+:root {
+  --abyss: #000;         /* background: black */
+  --kelp: #0d0f11;       /* raised surfaces */
+  --reef: #26292c;       /* lines, inactive bars */
+  --seafoam: #a9dcec;    /* the one colour: light blue, close to the pixel logo (longs, buys) */
+  --foam: #fff;          /* text */
+  --tide: #8a8f93;       /* quiet text */
+  --coral: #ff8f8f;      /* shorts, sells (kept so long vs short still reads) */
+  --edge: #1d2023;       /* hairline around panels */
+  --display: "Bricolage Grotesque", sans-serif;
+  --body: "Geist", sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1600px; height: 900px; overflow: hidden; }
+body {
+  background: var(--abyss);
+  color: var(--foam); font: 400 22px/1.45 var(--body);
+  -webkit-font-smoothing: antialiased;
+}
+.frame { position: relative; width: 1600px; height: 900px; padding: 72px 88px; }
+.display { font-family: var(--display); font-variation-settings: "wdth" 88, "opsz" 72; font-weight: 640; letter-spacing: -.025em; word-spacing: .04em; line-height: .95; }
+h1.display { font-size: 112px; }
+h2.display { font-size: 88px; }
+.lede { color: #c4c4c4; font-size: 25px; line-height: 1.45; max-width: 30ch; }
+.quiet { color: var(--tide); }
+.long { color: var(--seafoam); } .short { color: var(--coral); }
+.num { font-variant-numeric: tabular-nums; }
+
+/* footer lockup, same on every image */
+.foot { position: absolute; left: 88px; right: 88px; bottom: 44px; display: flex; align-items: center; gap: 14px; color: var(--tide); font-size: 16px; }
+.foot .wm { font-family: var(--display); font-variation-settings: "wdth" 92, "opsz" 36; font-weight: 600; font-size: 27px; letter-spacing: -.03em; color: var(--foam); }
+.foot img { width: 32px; height: 32px; }
+.foot .fine { margin-left: auto; }
+.mark { display: block; }
+
+/* the original pixel logo: keep every pixel sharp */
+img[src="pixel-logo-32.png"] { image-rendering: pixelated; }
+
+/* the starry sky drawn by stars.js */
+canvas.sky { position: absolute; inset: 0; z-index: 0; }
+.frame { z-index: 1; }

@@ -1,0 +1,73 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="stylesheet" href="base.css">
+<style>
+  .frame { display: grid; grid-template-columns: 450px 1fr; gap: 64px; padding-top: 80px; }
+  h2 { margin-bottom: 34px; }
+  .tips { list-style: none; }
+  .tips li { padding: 18px 0; border-top: 1px solid var(--reef); font-size: 20px; color: #c4c4c4; line-height: 1.4; }
+  .tips li b { display: block; color: var(--foam); font-weight: 600; margin-bottom: 3px; }
+
+  .panel { background: var(--kelp); border: 1px solid var(--edge); border-radius: 28px; padding: 26px 30px; align-self: start; box-shadow: 0 30px 60px -30px rgba(0, 0, 0, .8); }
+  .head { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+  .head .coin { width: 34px; height: 34px; border-radius: 50%; background: #fff; display: grid; place-items: center; color: #000; font: 700 19px var(--body); }
+  .head h3 { font-family: var(--display); font-variation-settings: "wdth" 90, "opsz" 36; font-weight: 600; font-size: 30px; letter-spacing: -.02em; }
+  .head .px { font: 600 22px var(--body); font-variant-numeric: tabular-nums; }
+  .head .win { margin-left: auto; color: var(--tide); font-size: 17px; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px; }
+  .stats div { background: var(--abyss); border-radius: 16px; padding: 12px 16px; }
+  .stats span { display: block; color: var(--tide); font-size: 15px; }
+  .stats strong { font: 650 26px var(--body); font-variant-numeric: tabular-nums; }
+  svg.chart { display: block; width: 100%; height: 250px; }
+  .axis { display: flex; justify-content: space-between; color: var(--tide); font-size: 14px; margin: 6px 0 16px; }
+  .book { display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: center; font-size: 16px; color: var(--tide); margin-bottom: 16px; }
+  .book .bar { height: 10px; border-radius: 99px; background: var(--coral); overflow: hidden; }
+  .book .bar div { height: 100%; background: var(--seafoam); border-radius: 99px 0 0 99px; }
+  .tape div { display: grid; grid-template-columns: 140px 80px 1fr 120px 120px; gap: 10px; padding: 7px 4px; font-size: 16px;
+    font-variant-numeric: tabular-nums; border-top: 1px solid var(--reef); }
+  .tape .big { background: rgba(169, 220, 236, .08); border-radius: 10px; font-weight: 600; }
+  .tape .r { text-align: right; } .tape .q { color: var(--tide); }
+</style></head>
+<body><div class="frame">
+  <div>
+    <h2 class="display">See who's really buying</h2>
+    <ul class="tips">
+      <li><b>Price up, CVD up</b>Buyers are in control of the move.</li>
+      <li><b>Price up, CVD down</b>Sellers are soaking up the buying. It may stall.</li>
+      <li><b>Book leaning one way</b>Heavy resting orders on one side can slow price.</li>
+      <li><b>Big trades and your wallets</b>Highlighted in the tape the second they hit.</li>
+    </ul>
+  </div>
+  <div class="panel">
+    <div class="head"><span class="coin">₿</span><h3>BTC</h3><span class="px">59,912</span><span class="win">Last 60 minutes</span></div>
+    <div class="stats">
+      <div><span>Buys</span><strong class="long">$41.2M</strong></div>
+      <div><span>Sells</span><strong class="short">$36.8M</strong></div>
+      <div><span>Delta</span><strong class="long">+$4.4M</strong></div>
+      <div><span>Big trades</span><strong><span style="display:inline;color:var(--seafoam);font-size:26px">14</span> / <span style="display:inline;color:var(--coral);font-size:26px">9</span></strong></div>
+    </div>
+    <svg class="chart" id="chart" viewBox="0 0 900 250" preserveAspectRatio="none"></svg>
+    <div class="axis"><span>60 min ago</span><span>Bars: buys minus sells each minute. Line: running total (CVD)</span><span>now</span></div>
+    <div class="book"><span>Book bids <b class="long">$8.1M</b></span><div class="bar"><div style="width:63%"></div></div><span>asks <b class="short">$4.7M</b></span></div>
+    <div class="tape">
+      <div class="big"><span class="q">2:41:07 PM</span><span class="long">Buy</span><span>59,914</span><span class="r long">$612K</span><span class="q r">Whale A</span></div>
+      <div><span class="q">2:41:06 PM</span><span class="short">Sell</span><span>59,911</span><span class="r short">$18K</span><span></span></div>
+      <div><span class="q">2:41:04 PM</span><span class="long">Buy</span><span>59,912</span><span class="r long">$44K</span><span></span></div>
+    </div>
+  </div>
+  <div class="foot"><img src="pixel-logo-32.png" alt=""><span class="wm">perp desk</span><span class="fine">Not affiliated with Hyperliquid. Not financial advice.</span></div>
+</div>
+<script>
+  // made-up but plausible minute deltas: choppy, leaning to buyers, with a burst near the end
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const N = 60, d = [];
+  for (let i = 0; i < N; i++) d.push((rnd() - .44) * 900 + (i > 44 && i < 52 ? 650 : 0) + (i > 20 && i < 27 ? -500 : 0));
+  const W = 900, H = 250, mid = 150, max = Math.max(...d.map(Math.abs)), bw = W / N;
+  let cv = 0; const c = d.map(v => (cv += v)); const lo = Math.min(0, ...c), hi = Math.max(...c);
+  let s = `<line x1="0" x2="${W}" y1="${mid}" y2="${mid}" stroke="#26292c" stroke-dasharray="5 6"/>`;
+  d.forEach((v, i) => { const h = Math.abs(v) / max * 95; s += `<rect x="${i * bw + 2}" width="${bw - 4}" y="${v >= 0 ? mid - h : mid}" height="${h}" rx="3" fill="${v >= 0 ? "#a9dcec" : "#ff8f8f"}" opacity=".85"/>`; });
+  const pts = c.map((v, i) => `${i * bw + bw / 2},${(H - 14 - (v - lo) / (hi - lo) * (H - 40)).toFixed(1)}`).join(" ");
+  s += `<polyline points="${pts}" fill="none" stroke="#ffffff" stroke-width="3" stroke-linejoin="round"/>`;
+  document.getElementById("chart").innerHTML = s;
+</script>
+<script src="stars.js"></script>
+</body></html>
