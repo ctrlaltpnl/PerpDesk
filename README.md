@@ -44,6 +44,25 @@ To build the setup program yourself: install [Inno Setup](https://jrsoftware.org
 powershell -ExecutionPolicy Bypass -File build-installer.ps1 -Version 1.0.0
 ```
 
+## Updates
+
+**Settings → Updates → Check for updates** (or the green **⬆ Update** button that appears in the header) brings an
+installed copy up to date with the `main` branch here. It downloads only the files that changed and backs up the
+old ones in `data/update-backup/`. Then Perp Desk restarts by itself. Your wallets, settings and data are never
+touched, and neither is your `assets/coin-groups.json`. If the desktop window's code changed, Windows rebuilds
+`Perp Desk.exe` too, and the new window opens the next time you start Perp Desk. Perp Desk checks every 6 hours.
+A copy that runs from a git checkout says to use `git pull` instead.
+
+If this repository is private, GitHub only answers with a token. Make a fine-grained token with read-only
+**Contents** access to this one repository and paste it under **Settings → Updates**. It's kept in your
+`config.json` and only sent to GitHub. Everyone you share Perp Desk with needs a token of their own, or a public copy.
+
+## Mac
+
+Copy the project to the Mac and run `bash mac/install.sh` (it needs Python 3.9+). The installer puts Perp Desk in
+`~/PerpDesk`, keeps the tracker running in the background and at login, and adds **Perp Desk** to `~/Applications`.
+Notifications are Windows-only. To uninstall, run `bash ~/PerpDesk/uninstall.sh`.
+
 ## Run it from the code
 
 Needs Windows 10/11 (or a Mac, without notifications) and Python 3.10+ (nothing to `pip install`).

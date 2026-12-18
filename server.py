@@ -12,6 +12,7 @@ import base64
 import calendar
 import collections
 import csv
+import hashlib
 import io
 import json
 import os
@@ -2005,6 +2006,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, matrix_view(int(q.get("window") or 240)))
             except Exception as e:
                 return self.send(502, {"error": str(e)[:200]})
+        if url.path == "/api/update":
+            return self.send(200, update_status())
         if url.path == "/api/info":
             return self.send(200, {"localUrl": f"http://localhost:{PORT}", "remoteUrl": tailnet_url()})
         if url.path == "/api/export":
@@ -2134,6 +2137,31 @@ class Handler(BaseHTTPRequestHandler):
                         os._exit(0)
                 threading.Timer(0.3, bye).start()
                 return self.send(200, {"ok": True})
+            if path in ("/api/update/check", "/api/update/apply", "/api/update/token"):
+                if self.headers.get("Tailscale-User-Login") or self.headers.get("X-Forwarded-For"):
+                    return self.send(403, {"error": "Update Perp Desk from the computer it runs on."})
+                if path == "/api/update/token":
+                    cfg = load_config()
+                    tok = str(b.get("token") or "").strip()
+                    if tok and not re.fullmatch(r"[A-Za-z0-9_]{20,255}", tok):
+                        return self.send(400, {"error": "That doesn't look like a GitHub token."})
+                    cfg["github_token"] = tok
+                    save_config(cfg)
+                    threading.Thread(target=update_check, daemon=True).start()
+                    return self.send(200, {"ok": True})
+                if update_mode():
+                    return self.send(400, {"error": "This copy runs from a git folder. Update it with git pull."})
+                with upd_lock:
+                    busy = upd["state"] != "idle"
+                    if not busy and path == "/api/update/apply":
+                        upd.update(state="updating", error="", note="Starting…")
+                if busy:
+                    return self.send(409, {"error": "An update is already running."})
+                if path == "/api/update/check":
+                    update_check()
+                    return self.send(200, update_status())
+                threading.Thread(target=update_apply, daemon=True).start()
+                return self.send(200, {"ok": True})
             if path == "/api/test-toast":
                 windows_toast("Perp Desk: test", "If you can see this, notifications work.", silent=bool(b.get("silent")))
                 return self.send(200, {"ok": True})
@@ -2165,8 +2193,209 @@ class Handler(BaseHTTPRequestHandler):
         return self.send(404, {"error": "not found"})
 
 
+# ---------- updates: bring this copy up to date with the main branch on GitHub ----------
+# Only Perp Desk's own files change (server.py, the pages, assets/, mac/). Wallets, settings and data are never touched,
+# and assets/coin-groups.json is yours to edit, so it's kept too. The files an update replaces are backed up first in
+# data/update-backup/. A private repository needs a GitHub token with read access to it (Settings, Updates).
+UPDATE_REPO = "ctrlaltpnl/PerpDesk"
+UPDATE_BRANCH = "main"
+UPDATE_FILES = ("server.py", "index.html", "chart.html")
+UPDATE_DIRS = ("assets/", "mac/")
+UPDATE_KEEP = {"assets/coin-groups.json"}
+UPDATE_TEXT = (".py", ".html", ".js", ".json", ".css", ".cs", ".sh", ".md", ".txt", ".ps1")
+VERSION_FILE = HERE / "version.json"
+UPDATE_EVERY = 6 * 3600
+upd = {"state": "idle", "checked": 0, "error": "", "files": [], "latest": None, "desktop": False, "note": ""}
+upd_lock = threading.Lock()
+srv = None
+
+
+def update_mode():
+    """'' when this copy can update itself, otherwise why it can't."""
+    if (HERE / ".git").exists():
+        return "git"            # the project folder itself: use git pull
+    return ""
+
+
+def gh_get(path, raw=False, timeout=30):
+    h = {"User-Agent": "PerpDesk-updater", "X-GitHub-Api-Version": "2022-11-28",
+         "Accept": "application/vnd.github.raw" if raw else "application/vnd.github+json"}
+    tok = str(load_config().get("github_token") or "").strip()
+    if tok:
+        h["Authorization"] = "Bearer " + tok
+    req = urllib.request.Request(f"https://api.github.com/repos/{UPDATE_REPO}{path}", headers=h)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.read()
+    except urllib.error.HTTPError as e:
+        if e.code in (401, 404):
+            raise RuntimeError("GitHub didn't find the repository. If it's private, add a GitHub token in Settings, Updates."
+                               if not tok else "GitHub refused the token. Check it can read " + UPDATE_REPO + " and hasn't expired.")
+        if e.code == 403:
+            raise RuntimeError("GitHub's limit for checks without a token is reached. Try again in an hour.")
+        raise RuntimeError(f"GitHub answered {e.code}.")
+    except (urllib.error.URLError, OSError) as e:
+        raise RuntimeError("Couldn't reach GitHub: " + str(getattr(e, "reason", e)))
+
+
+def blob_sha(data, path):
+    if path.endswith(UPDATE_TEXT):
+        data = data.replace(b"\r\n", b"\n")      # git keeps LF; a Windows copy may have CRLF
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def update_wanted(path):
+    return path not in UPDATE_KEEP and (path in UPDATE_FILES or path.startswith(UPDATE_DIRS))
+
+
+def update_check():
+    mode = update_mode()
+    if mode:
+        with upd_lock:
+            upd.update(checked=time.time(), error="", files=[], latest=None)
+        return
+    try:
+        c = json.loads(gh_get(f"/commits/{UPDATE_BRANCH}"))
+        sha = c["sha"]
+        tree = json.loads(gh_get(f"/git/trees/{sha}?recursive=1"))
+        files = []
+        for e in tree.get("tree", []):
+            if e.get("type") != "blob" or not update_wanted(e["path"]):
+                continue
+            f = HERE / e["path"]
+            try:
+                if blob_sha(f.read_bytes(), e["path"]) == e["sha"]:
+                    continue
+            except OSError:
+                pass
+            files.append({"path": e["path"], "sha": e["sha"], "size": e.get("size", 0)})
+        latest = {"sha": sha, "date": c["commit"]["committer"]["date"],
+                  "message": (c["commit"]["message"] or "").split("\n")[0][:140]}
+        with upd_lock:
+            upd.update(checked=time.time(), error="", files=files, latest=latest,
+                       desktop=os.name == "nt" and any(f["path"] == "assets/app.cs" for f in files))
+    except Exception as e:
+        with upd_lock:
+            upd.update(checked=time.time(), error=str(e))
+
+
+def update_worker():
+    time.sleep(60)
+    while True:
+        if upd["state"] == "idle":
+            update_check()
+        time.sleep(UPDATE_EVERY)
+
+
+def build_desktop():
+    """Rebuilds Perp Desk.exe from the new assets/app.cs with the C# compiler that comes with Windows. The running
+    window keeps its old exe (renamed to Perp Desk.old.exe); the new one is used the next time Perp Desk opens."""
+    csc = Path(os.environ.get("WINDIR", r"C:\Windows")) / r"Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+    app = HERE / "app"
+    dlls = [app / "Microsoft.Web.WebView2.Core.dll", app / "Microsoft.Web.WebView2.WinForms.dll"]
+    if not csc.exists() or not all(d.exists() for d in dlls):
+        return "The desktop window's code changed, but this PC can't rebuild it. Get the newest setup program to update the window."
+    new, exe, old = HERE / "Perp Desk.new.exe", HERE / "Perp Desk.exe", HERE / "Perp Desk.old.exe"
+    r = subprocess.run([str(csc), "/nologo", "/target:winexe", "/platform:x64", f"/win32icon:{HERE / 'assets' / 'perp-desk.ico'}",
+                        f"/r:{dlls[0]}", f"/r:{dlls[1]}", "/r:System.Windows.Forms.dll", "/r:System.Drawing.dll",
+                        f"/out:{new}", str(HERE / "assets" / "app.cs")],
+                       capture_output=True, text=True, timeout=180, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if r.returncode != 0 or not new.exists():
+        print("desktop build failed:", (r.stdout or "")[-2000:], flush=True)
+        return "The desktop window couldn't be rebuilt, so it stays as it was. Everything else is updated."
+    try:
+        if old.exists():
+            old.unlink()
+    except OSError:
+        pass
+    try:
+        if exe.exists():
+            os.replace(exe, old)        # Windows lets a running exe be renamed, not overwritten
+        os.replace(new, exe)
+    except OSError as e:
+        return "The new desktop window is built but couldn't be put in place (" + str(e) + ")."
+    return "restart"
+
+
+def update_apply():
+    try:
+        with upd_lock:
+            files, latest = list(upd["files"]), upd["latest"]
+        if not latest:
+            raise RuntimeError("Check for updates first.")
+        got = {}
+        for i, f in enumerate(files):
+            with upd_lock:
+                upd["note"] = f"Downloading {i + 1} of {len(files)}: {f['path']}"
+            data = gh_get(f"/contents/{urllib.parse.quote(f['path'])}?ref={latest['sha']}", raw=True, timeout=120)
+            if blob_sha(data, f["path"]) != f["sha"]:
+                raise RuntimeError(f"{f['path']} didn't download correctly. Nothing was changed.")
+            got[f["path"]] = data
+        # everything downloaded: back up what changes, then swap the files in
+        backup = DATA / "update-backup" / time.strftime("%Y%m%d-%H%M%S")
+        for path, data in got.items():
+            dst = HERE / path
+            if dst.exists():
+                (backup / path).parent.mkdir(parents=True, exist_ok=True)
+                (backup / path).write_bytes(dst.read_bytes())
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            tmp = dst.with_name(dst.name + ".updating")
+            tmp.write_bytes(data)
+            os.replace(tmp, dst)
+        VERSION_FILE.write_text(json.dumps(latest, indent=2), encoding="utf-8")
+        note = ""
+        if os.name == "nt" and "assets/app.cs" in got:
+            with upd_lock:
+                upd["note"] = "Rebuilding the desktop window…"
+            note = build_desktop()
+        with upd_lock:
+            upd.update(state="restarting", files=[], error="",
+                       note="Close Perp Desk from the tray (Stop Perp Desk and exit) and open it again to get the new window."
+                       if note == "restart" else note)
+            (DATA / "update-note.json").write_text(json.dumps({"note": upd["note"], "at": time.time()}), encoding="utf-8")
+        time.sleep(1.5)                 # let the page see "restarting"
+        restart_self()
+    except Exception as e:
+        with upd_lock:
+            upd.update(state="idle", error=str(e), note="")
+
+
+def restart_self():
+    """Starts the updated tracker and stops this one. Under launchd (the Mac install) launchd starts it again itself."""
+    try:
+        mx_save()
+    except Exception:
+        pass
+    if os.environ.get("PERP_DESK_SUPERVISOR") != "launchd":
+        try:
+            if srv:
+                srv.server_close()      # free the port for the new tracker
+        except Exception:
+            pass
+        kw = {"cwd": str(HERE), "stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+        if os.name == "nt":
+            kw["creationflags"] = 0x00000008 | 0x00000200 | getattr(subprocess, "CREATE_NO_WINDOW", 0)   # detached, own group
+        else:
+            kw["start_new_session"] = True
+        subprocess.Popen([sys.executable, "-X", "utf8", str(HERE / "server.py"), "--no-browser"], **kw)
+    os._exit(0)
+
+
+def update_status():
+    with upd_lock:
+        u = dict(upd)
+    cur = read_json(VERSION_FILE, None)
+    note = read_json(DATA / "update-note.json", None)
+    return {"mode": update_mode(), "state": u["state"], "checked": u["checked"], "error": u["error"], "note": u["note"],
+            "count": len(u["files"]), "files": [f["path"] for f in u["files"]][:40], "latest": u["latest"], "current": cur,
+            "desktop": u["desktop"], "available": bool(u["files"]) and not update_mode(),
+            "tokenSet": bool(str(load_config().get("github_token") or "").strip()), "repo": UPDATE_REPO, "branch": UPDATE_BRANCH,
+            "lastNote": note if note and time.time() - note.get("at", 0) < 600 else None}
+
+
+
 def main():
-    global events, muted
+    global events, muted, srv
     wallets.update(load_wallets())
     events = read_json(EVENTS_FILE, [])
     muted = set(read_json(MUTED_FILE, []))
@@ -2191,7 +2420,20 @@ def main():
         st = styles.get(a)
         if not st or "heat" not in st or time.time() - st.get("at", 0) > HEAT_TTL:
             queue_style(a)
-    srv =ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    threading.Thread(target=update_worker, daemon=True).start()
+    for old in (HERE / "Perp Desk.old.exe",):     # left by an update that rebuilt the desktop window
+        try:
+            old.unlink()
+        except OSError:
+            pass
+    for i in range(40):              # after an update the old tracker may still be letting go of the port
+        try:
+            srv = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+            break
+        except OSError:
+            if i == 39:
+                raise
+            time.sleep(0.5)
     url = f"http://localhost:{PORT}"
     print(f"Perp Desk running at {url}  ({len(wallets)} wallets). Close this window to stop.", flush=True)
     if "--no-browser" not in sys.argv:

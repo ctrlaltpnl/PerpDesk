@@ -46,6 +46,11 @@ Source: "{#Root}\chart.html"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Root}\assets\perp-desk.ico"; DestDir: "{app}\assets"; Flags: ignoreversion
 Source: "{#Root}\assets\perp-desk-icon-preview.png"; DestDir: "{app}\assets"; Flags: ignoreversion
 Source: "{#Root}\assets\themes.js"; DestDir: "{app}\assets"; Flags: ignoreversion
+Source: "{#Root}\assets\app-fomo.png"; DestDir: "{app}\assets"; Flags: ignoreversion
+Source: "{#Root}\assets\app-pump.png"; DestDir: "{app}\assets"; Flags: ignoreversion
+; the desktop window's code and the commit it came from, so the Update button knows what this copy has
+Source: "{#Root}\assets\app.cs"; DestDir: "{app}\assets"; Flags: ignoreversion
+Source: "{#Build}\version.json"; DestDir: "{app}"; Flags: ignoreversion
 ; coin groups are meant to be edited, so an update never overwrites the user's copy
 Source: "{#Root}\assets\coin-groups.json"; DestDir: "{app}\assets"; Flags: onlyifdoesntexist
 Source: "{#Root}\app\*.dll"; DestDir: "{app}\app"; Flags: ignoreversion
@@ -65,6 +70,12 @@ Filename: "{app}\Perp Desk.exe"; Description: "Open Perp Desk now"; Flags: nowai
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\python"
 Type: filesandordirs; Name: "{app}\__pycache__"
+; files the Update button added after setup (your wallets and data in %LOCALAPPDATA%\PerpDesk stay)
+Type: filesandordirs; Name: "{app}\assets"
+Type: filesandordirs; Name: "{app}\mac"
+Type: files; Name: "{app}\version.json"
+Type: files; Name: "{app}\Perp Desk.old.exe"
+Type: files; Name: "{app}\Perp Desk.new.exe"
 
 [Messages]
 FinishedLabel=Perp Desk is installed. Your wallets and settings are kept in %LOCALAPPDATA%\PerpDesk, so updating or uninstalling never deletes them.%n%nIf Windows warns about an unknown app the first time, click More info, then Run anyway.

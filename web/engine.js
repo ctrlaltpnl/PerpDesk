@@ -1166,6 +1166,7 @@
       case "/api/find-position": return findPosition(q);
       case "/api/matrix": startAppSweep(); return matrixView(+(q.window || 240));
       case "/api/info": return { localUrl: location.origin, remoteUrl: "" };
+      case "/api/update": return { web: true };      // the website is always the newest version
       case "/api/export": return new Response(JSON.stringify(backup()), { headers: { "Content-Type": "text/plain; charset=utf-8" } });
     }
     throw Object.assign(new Error("not found"), { code: 404 });

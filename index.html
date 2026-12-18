@@ -93,6 +93,8 @@ nav button .badge { margin-left: 6px; background: var(--pink); color: #fff; padd
 .icon-btn { background: var(--soft); border: 2px solid #000; box-shadow: 3px 3px 0 #000; padding: 4px 9px; cursor: pointer; white-space: nowrap; font: 700 12px var(--mono); }
 .icon-btn:hover { background: var(--pink); color: #fff; }
 .icon-btn.on { background: var(--lime); color: var(--on-accent); }
+.icon-btn.upd-btn { background: var(--lime); color: var(--on-accent); }
+.icon-btn[hidden] { display: none; }
 
 .winbtns { display: none; align-items: center; gap: 6px; margin-left: 4px; }
 .winbtns button { display: grid; place-items: center; width: 26px; height: 24px; padding: 0; background: var(--paper); color: var(--ink); border: 2px solid #000; cursor: default;
@@ -481,6 +483,7 @@ tr.wgroup.fav b { color: #ffd400; }
   <div class="status" id="status">Connecting…</div>
   <button class="icon-btn" id="toastBtn" title="Windows notifications on/off">🔔<span class="lbl"> Alerts</span></button>
   <button class="icon-btn" id="themeBtn" title="Theme (the same themes as tahj-desktop)">🎨</button>
+  <button class="icon-btn upd-btn" id="updBtn" title="A Perp Desk update is ready" hidden>⬆<span class="lbl"> Update</span></button>
   <button class="icon-btn" id="settingsBtn" title="Settings">⚙</button>
   <div class="winbtns">
     <button data-win="min" title="Minimize">&#xE921;</button>
@@ -2152,6 +2155,12 @@ $("#settingsBtn").onclick = () => modal(`<h3>Settings</h3>
     While Perp Desk is open it plays your sound and the Windows pop-up stays quiet.</p>
   <p class="hint">Telegram pings: ${S.telegram ? "on" : "off. Add your bot token and chat ID to perp-pings/config.json to turn them on."}</p>
   <p class="hint" id="sRemote">Other devices: checking Tailscale…</p>
+  <div id="sUpdBox" hidden><h4 class="tail-h">Updates</h4>
+  <p class="hint" id="sUpd">Checking…</p>
+  <div class="row-end" style="justify-content:flex-start"><button type="button" class="btn small" id="sUpdCheck">Check for updates</button><button type="button" class="btn small primary" id="sUpdGo" hidden>Update now</button></div>
+  <label>GitHub token (only needed if the repository is private)</label>
+  <span class="snd-row"><input class="field" id="sTok" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…"><button type="button" class="btn small" id="sTokSave">Save token</button><button type="button" class="btn small" id="sTokDel" hidden>Remove</button></span>
+  <p class="hint">Make a fine-grained token on GitHub with read-only Contents access to this one repository. It's kept in config.json on this computer and only sent to GitHub.</p></div>
   <div class="row-end"><button class="btn" id="sTest">Test notification</button><button class="btn" data-close>Cancel</button><button class="btn primary" id="sSave">Save</button></div>`, () => {
   // sound pickers
   let files = [];
@@ -2176,6 +2185,16 @@ $("#settingsBtn").onclick = () => modal(`<h3>Settings</h3>
     fr.readAsDataURL(f); $("#sFile").value = ""; };
   $("#sFiles").onclick = async ev => { const b = ev.target.closest("[data-delsnd]"); if (!b || !confirm(`Delete ${b.dataset.delsnd}?`)) return;
     const r = await api("/api/sounds/delete", {name: b.dataset.delsnd}); files = r.files; fillSounds($("#sSndL").value, $("#sSndS").value); };
+  updLoad().then(u => { if (!u || u.web) return; $("#sUpdBox").hidden = false; $("#sUpd").innerHTML = updSummary(u);
+    $("#sUpdGo").hidden = !u.available; $("#sTokDel").hidden = !u.tokenSet; if (u.tokenSet) $("#sTok").placeholder = "Token saved";
+    if (u.mode === "git") $("#sUpdCheck").disabled = true; });
+  $("#sUpdCheck").onclick = updCheckNow;
+  $("#sUpdGo").onclick = () => { closeModal(); updOpen(); };
+  const saveTok = async tok => { try { await api("/api/update/token", {token: tok}); $("#sTok").value = ""; $("#sTok").placeholder = tok ? "Token saved" : "github_pat_…";
+      $("#sTokDel").hidden = !tok; toast(tok ? "Token saved" : "Token removed", tok ? "Checking GitHub with it…" : ""); setTimeout(() => updLoad().then(u => u && ($("#sUpd").innerHTML = updSummary(u))), 4000); }
+    catch (e) { alert(e.message); } };
+  $("#sTokSave").onclick = () => { const t = $("#sTok").value.trim(); if (t) saveTok(t); };
+  $("#sTokDel").onclick = () => saveTok("");
   api("/api/info").then(i => $("#sRemote").innerHTML = i.remoteUrl
     ? `Other devices (signed in to your Tailscale): <a href="${esc(i.remoteUrl)}" style="color:var(--accent)">${esc(i.remoteUrl)}</a>. On iPhone, open it in Safari and tap Share, then Add to Home Screen.`
     : "Other devices: Tailscale not detected on this PC.").catch(() => {});
@@ -2184,6 +2203,68 @@ $("#settingsBtn").onclick = () => modal(`<h3>Settings</h3>
   $("#sSave").onclick = async () => { await api("/api/settings", {poll_seconds: +$("#sPoll").value, min_position_usd: +$("#sMin").value, min_change_pct: +$("#sChg").value, toast: $("#sToast").checked,
     sound_long: $("#sSndL").value, sound_short: $("#sSndS").value, sound_volume: +$("#sVol").value}); closeModal(); refresh(); };
 });
+
+// ---------- updates: bring this copy up to date with the main branch on GitHub ----------
+let updInfo = null;
+const updWhen = iso => iso ? new Date(iso).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}) : "";
+async function updLoad() {
+  try { updInfo = await api("/api/update"); } catch { return null; }
+  $("#updBtn").hidden = !(updInfo && updInfo.available);
+  if (updInfo.lastNote && updInfo.lastNote.note && localStorage.getItem("pd.updNote") !== String(updInfo.lastNote.at)) {
+    localStorage.setItem("pd.updNote", String(updInfo.lastNote.at));
+    toast("Perp Desk updated", updInfo.lastNote.note);
+  }
+  return updInfo;
+}
+function updSummary(u) {
+  if (!u || u.web) return "";
+  if (u.mode === "git") return "This copy runs from a git folder, so update it with <code>git pull</code>.";
+  const cur = u.current ? `You have the version from ${updWhen(u.current.date)} (${esc(u.current.sha.slice(0, 7))}).` : "";
+  if (u.error) return `${cur} <span class="neg">${esc(u.error)}</span>`;
+  if (!u.checked) return `${cur} Not checked yet.`;
+  if (u.available) return `${cur} An update is ready: ${u.count} file${u.count === 1 ? "" : "s"} changed. Newest change: “${esc(u.latest.message)}” (${updWhen(u.latest.date)}).` +
+    (u.desktop ? " It includes a new desktop window, which you get the next time you open Perp Desk." : "");
+  return `${cur} Up to date with ${esc(u.branch)}${u.latest ? ` (${esc(u.latest.sha.slice(0, 7))})` : ""}, checked ${ago(u.checked)} ago.`;
+}
+function updOpen() {
+  modal(`<h3>Update Perp Desk</h3>
+    <p class="hint" id="uSum">${updSummary(updInfo) || "Checking…"}</p>
+    <p class="hint">An update replaces Perp Desk's own files with the newest ones on GitHub. Your wallets, settings and data stay as they are,
+      and the replaced files are backed up in data/update-backup first. Perp Desk restarts by itself when it's done.</p>
+    <div class="row-end"><button class="btn" id="uCheck">Check again</button><button class="btn" data-close>Close</button>
+      <button class="btn primary" id="uGo" ${updInfo && updInfo.available ? "" : "disabled"}>Update now</button></div>`, () => {
+    $("#uCheck").onclick = updCheckNow;
+    $("#uGo").onclick = updRun;
+  });
+}
+const updSay = html => { const el = $("#uSum") || $("#sUpd"); if (el) el.innerHTML = html; };
+async function updCheckNow() {
+  updSay("Checking GitHub…");
+  try { updInfo = await api("/api/update/check", {}); } catch (e) { updSay(`<span class="neg">${esc(e.message)}</span>`); return; }
+  $("#updBtn").hidden = !updInfo.available;
+  updSay(updSummary(updInfo));
+  if ($("#uGo")) $("#uGo").disabled = !updInfo.available;
+  if ($("#sUpdGo")) $("#sUpdGo").hidden = !updInfo.available;
+}
+async function updRun() {
+  const want = updInfo && updInfo.latest && updInfo.latest.sha;
+  document.querySelectorAll("#uGo, #uCheck, #sUpdGo").forEach(b => b.disabled = true);
+  try { await api("/api/update/apply", {}); }
+  catch (e) { updSay(`<span class="neg">${esc(e.message)}</span>`); document.querySelectorAll("#uGo, #uCheck, #sUpdGo").forEach(b => b.disabled = false); return; }
+  const t0 = Date.now();
+  const tick = async () => {
+    let u = null; try { u = await api("/api/update"); } catch {}
+    if (u && u.state === "idle" && u.current && u.current.sha === want) { location.reload(); return; }
+    if (u && u.state === "idle" && u.error) {
+      updSay(`<span class="neg">${esc(u.error)}</span>`); document.querySelectorAll("#uGo, #uCheck, #sUpdGo").forEach(b => b.disabled = false); return; }
+    if (Date.now() - t0 > 180000) { updSay("Perp Desk didn't come back after the update. Close it from the tray and open it again."); return; }
+    updSay(esc(u ? (u.state === "restarting" ? "Restarting Perp Desk…" : u.note || "Updating…") : "Restarting Perp Desk…"));
+    setTimeout(tick, 1000);
+  };
+  tick();
+}
+$("#updBtn").onclick = updOpen;
+updLoad(); setInterval(updLoad, 10 * 60 * 1000);
 
 // ---------- toast colors (kept on this device) ----------
 const TC_DEFAULT = {buy: "#22c55e", sell: "#f43f5e", add: "#4d8bff", close: "#8a97ab"};

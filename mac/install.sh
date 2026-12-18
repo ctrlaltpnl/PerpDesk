@@ -6,6 +6,7 @@
 #     ~/PerpDesk/perp-desk/data). Updating never replaces your wallets or saved data.
 #   - starts the tracker in the background now and at every login, and restarts it if it stops (like the tray app on
 #     Windows). It runs while the Mac is awake.
+#   - Settings, Updates (or the Update button) keeps it up to date with the main branch on GitHub.
 #   - adds "Perp Desk" to ~/Applications: it opens Perp Desk in its own window (Brave, Chrome or Edge app window if you
 #     have one of them, otherwise your browser).
 # Uninstall: bash ~/PerpDesk/uninstall.sh
@@ -71,6 +72,7 @@ cat > "$PLIST" <<EOF
   <key>ProgramArguments</key>
   <array><string>$PY</string><string>-X</string><string>utf8</string><string>server.py</string><string>--no-browser</string></array>
   <key>WorkingDirectory</key><string>$DEST/perp-desk</string>
+  <key>EnvironmentVariables</key><dict><key>PERP_DESK_SUPERVISOR</key><string>launchd</string></dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>ThrottleInterval</key><integer>10</integer>

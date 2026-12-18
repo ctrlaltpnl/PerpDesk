@@ -26,6 +26,11 @@ Expand-Archive $zip $py
 # 3. the marker that tells server.py to keep data in %LOCALAPPDATA%\PerpDesk
 Set-Content (Join-Path $build "installed.txt") "Installed by the Perp Desk setup program. Wallets, settings and data are in %LOCALAPPDATA%\PerpDesk." -Encoding ascii
 
+# 3b. which commit this setup program is built from (the Update button compares against GitHub's main branch)
+$sha = (git -C $here rev-parse HEAD 2>$null); $date = (git -C $here log -1 --format=%cI 2>$null); $msg = (git -C $here log -1 --format=%s 2>$null)
+if ($sha) { @{ sha = "$sha".Trim(); date = "$date".Trim(); message = "$msg".Trim() } | ConvertTo-Json | Set-Content (Join-Path $build "version.json") -Encoding utf8 }
+else { Set-Content (Join-Path $build "version.json") "null" -Encoding ascii }
+
 # 4. the setup program
 $iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe", "$env:ProgramFiles\Inno Setup 7\ISCC.exe",
           "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
