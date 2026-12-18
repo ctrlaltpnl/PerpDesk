@@ -9,6 +9,7 @@ app/
 perp-pings/
 config.json
 wallets.txt
+trade.json
 *.log
 __pycache__/
 

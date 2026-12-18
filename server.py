@@ -12,7 +12,9 @@ import base64
 import calendar
 import collections
 import csv
+import decimal
 import hashlib
+import hmac
 import io
 import json
 import os
@@ -2006,6 +2008,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, matrix_view(int(q.get("window") or 240)))
             except Exception as e:
                 return self.send(502, {"error": str(e)[:200]})
+        if url.path == "/api/trade":
+            if self.headers.get("Tailscale-User-Login") or self.headers.get("X-Forwarded-For"):
+                return self.send(200, {"remote": True})
+            try:
+                return self.send(200, trade_account(q.get("coin", "")))
+            except Exception as e:
+                return self.send(502, {"error": str(e)})
         if url.path == "/api/update":
             return self.send(200, update_status())
         if url.path == "/api/info":
@@ -2137,6 +2146,31 @@ class Handler(BaseHTTPRequestHandler):
                         os._exit(0)
                 threading.Timer(0.3, bye).start()
                 return self.send(200, {"ok": True})
+            if path.startswith("/api/trade/"):
+                if self.headers.get("Tailscale-User-Login") or self.headers.get("X-Forwarded-For"):
+                    return self.send(403, {"error": "Trading only works on the computer Perp Desk runs on."})
+                try:
+                    if path == "/api/trade/setup":
+                        return self.send(200, trade_setup(b))
+                    if path == "/api/trade/forget":
+                        TRADE_FILE.unlink(missing_ok=True)
+                        return self.send(200, {"ok": True})
+                    if path == "/api/trade/order":
+                        return self.send(200, trade_order(b))
+                    if path == "/api/trade/close":
+                        return self.send(200, trade_close(str(b.get("coin") or ""), float(b.get("slippage") or 3)))
+                    if path == "/api/trade/cancel":
+                        return self.send(200, trade_cancel(str(b.get("coin") or ""), b.get("oid")))
+                    if path == "/api/trade/leverage":
+                        a = trade_asset(str(b.get("coin") or ""))
+                        lev = max(1, min(int(b.get("leverage") or 1), a["maxLev"]))
+                        trade_send({"type": "updateLeverage", "asset": a["asset"], "isCross": bool(b.get("cross", True)) and not a["onlyIsolated"], "leverage": lev})
+                        return self.send(200, {"ok": True, "leverage": lev})
+                except (RuntimeError, ValueError, OSError) as e:
+                    return self.send(400, {"error": str(e)})
+                except Exception as e:
+                    return self.send(502, {"error": "Couldn't reach Hyperliquid: " + str(e)})
+                return self.send(404, {"error": "not found"})
             if path in ("/api/update/check", "/api/update/apply", "/api/update/token"):
                 if self.headers.get("Tailscale-User-Login") or self.headers.get("X-Forwarded-For"):
                     return self.send(403, {"error": "Update Perp Desk from the computer it runs on."})
@@ -2191,6 +2225,455 @@ class Handler(BaseHTTPRequestHandler):
                 threading.Thread(target=load_leaderboard, kwargs={"force": True}, daemon=True).start()
                 return self.send(200, {"ok": True})
         return self.send(404, {"error": "not found"})
+
+
+# ---------- Hyperliquid order signing (standard library only) ----------
+# Hyperliquid signs every exchange action with an Ethereum key: the action is msgpack-encoded and hashed with
+# keccak-256, wrapped in an EIP-712 "Agent" message and signed with secp256k1. Python has none of these built in,
+# so here are small, plain implementations. They only ever sign; the key never leaves this computer.
+_KECCAK_RC = [
+    0x0000000000000001, 0x0000000000008082, 0x800000000000808A, 0x8000000080008000, 0x000000000000808B,
+    0x0000000080000001, 0x8000000080008081, 0x8000000000008009, 0x000000000000008A, 0x0000000000000088,
+    0x0000000080008009, 0x000000008000000A, 0x000000008000808B, 0x800000000000008B, 0x8000000000008089,
+    0x8000000000008003, 0x8000000000008002, 0x8000000000000080, 0x000000000000800A, 0x800000008000000A,
+    0x8000000080008081, 0x8000000000008080, 0x0000000080000001, 0x8000000080008008]
+_KECCAK_ROT = [[0, 36, 3, 41, 18], [1, 44, 10, 45, 2], [62, 6, 43, 15, 61], [28, 55, 25, 21, 56], [27, 20, 39, 8, 14]]
+_M64 = (1 << 64) - 1
+
+
+def _keccak_f(a):
+    for rc in _KECCAK_RC:
+        c = [a[x][0] ^ a[x][1] ^ a[x][2] ^ a[x][3] ^ a[x][4] for x in range(5)]
+        d = [c[(x - 1) % 5] ^ (((c[(x + 1) % 5] << 1) | (c[(x + 1) % 5] >> 63)) & _M64) for x in range(5)]
+        a = [[a[x][y] ^ d[x] for y in range(5)] for x in range(5)]
+        b = [[0] * 5 for _ in range(5)]
+        for x in range(5):
+            for y in range(5):
+                r = _KECCAK_ROT[x][y]
+                b[y][(2 * x + 3 * y) % 5] = ((a[x][y] << r) | (a[x][y] >> (64 - r))) & _M64 if r else a[x][y]
+        a = [[b[x][y] ^ ((~b[(x + 1) % 5][y]) & b[(x + 2) % 5][y]) for y in range(5)] for x in range(5)]
+        a[0][0] ^= rc
+    return a
+
+
+def keccak256(data):
+    """Ethereum's keccak-256 (the original Keccak padding, not the SHA3-256 in hashlib)."""
+    rate = 136
+    data = bytes(data) + b"\x01"
+    data += b"\x00" * (-len(data) % rate)
+    data = data[:-1] + bytes([data[-1] | 0x80])
+    a = [[0] * 5 for _ in range(5)]
+    for off in range(0, len(data), rate):
+        block = data[off:off + rate]
+        for i in range(rate // 8):
+            a[i % 5][i // 5] ^= int.from_bytes(block[8 * i:8 * i + 8], "little")
+        a = _keccak_f(a)
+    out = b"".join(a[i % 5][i // 5].to_bytes(8, "little") for i in range(4))
+    return out
+
+
+# secp256k1
+_P = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEFFFFFC2F
+_N = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
+_G = (0x79BE667EF9DCBBAC55A06295CE870B07029BFCDB2DCE28D959F2815B16F81798,
+      0x483ADA7726A3C4655DA4FBFC0E1108A8FD17B448A68554199C47D08FFB10D4B8)
+
+
+def _ec_add(p, q):
+    if p is None:
+        return q
+    if q is None:
+        return p
+    if p[0] == q[0] and (p[1] + q[1]) % _P == 0:
+        return None
+    if p == q:
+        lam = 3 * p[0] * p[0] * pow(2 * p[1], -1, _P) % _P
+    else:
+        lam = (q[1] - p[1]) * pow(q[0] - p[0], -1, _P) % _P
+    x = (lam * lam - p[0] - q[0]) % _P
+    return x, (lam * (p[0] - x) - p[1]) % _P
+
+
+def _ec_mul(k, p=_G):
+    r = None
+    while k:
+        if k & 1:
+            r = _ec_add(r, p)
+        p = _ec_add(p, p)
+        k >>= 1
+    return r
+
+
+def key_from_hex(key):
+    key = str(key or "").strip().lower()
+    key = key[2:] if key.startswith("0x") else key
+    if not re.fullmatch(r"[0-9a-f]{64}", key):
+        raise ValueError("That isn't a private key: it should be 64 hex characters, with or without 0x.")
+    k = int(key, 16)
+    if not 0 < k < _N:
+        raise ValueError("That isn't a valid private key.")
+    return k
+
+
+def address_of(k):
+    pub = _ec_mul(k)
+    return "0x" + keccak256(pub[0].to_bytes(32, "big") + pub[1].to_bytes(32, "big"))[-20:].hex()
+
+
+def _rfc6979_k(k, digest):
+    x, h = k.to_bytes(32, "big"), digest
+    v, kk = b"\x01" * 32, b"\x00" * 32
+    kk = hmac.new(kk, v + b"\x00" + x + h, hashlib.sha256).digest()
+    v = hmac.new(kk, v, hashlib.sha256).digest()
+    kk = hmac.new(kk, v + b"\x01" + x + h, hashlib.sha256).digest()
+    v = hmac.new(kk, v, hashlib.sha256).digest()
+    while True:
+        v = hmac.new(kk, v, hashlib.sha256).digest()
+        t = int.from_bytes(v, "big")
+        if 0 < t < _N:
+            return t
+        kk = hmac.new(kk, v + b"\x00", hashlib.sha256).digest()
+        v = hmac.new(kk, v, hashlib.sha256).digest()
+
+
+def ec_sign(k, digest):
+    """Deterministic (RFC 6979) secp256k1 signature with Ethereum's low-s rule: r, s, v (27 or 28)."""
+    z = int.from_bytes(digest, "big")
+    while True:
+        nonce = _rfc6979_k(k, digest)
+        pt = _ec_mul(nonce)
+        r = pt[0] % _N
+        if not r:
+            continue
+        s = pow(nonce, -1, _N) * (z + r * k) % _N
+        if not s:
+            continue
+        rec = (pt[1] & 1) | (2 if pt[0] >= _N else 0)
+        if s > _N // 2:
+            s, rec = _N - s, rec ^ 1
+        return r, s, 27 + (rec & 1)
+
+
+def msgpack(o):
+    """The msgpack bytes Hyperliquid hashes (same choices as the msgpack package's packb)."""
+    if o is None:
+        return b"\xc0"
+    if o is True:
+        return b"\xc3"
+    if o is False:
+        return b"\xc2"
+    if isinstance(o, int):
+        if 0 <= o < 128:
+            return bytes([o])
+        if -32 <= o < 0:
+            return (o & 0xFF).to_bytes(1, "big")
+        if o >= 0:
+            for tag, n in ((0xCC, 1), (0xCD, 2), (0xCE, 4), (0xCF, 8)):
+                if o < 1 << (8 * n):
+                    return bytes([tag]) + o.to_bytes(n, "big")
+        for tag, n in ((0xD0, 1), (0xD1, 2), (0xD2, 4), (0xD3, 8)):
+            if o >= -(1 << (8 * n - 1)):
+                return bytes([tag]) + o.to_bytes(n, "big", signed=True)
+        raise ValueError("int too big")
+    if isinstance(o, str):
+        b = o.encode("utf-8")
+        n = len(b)
+        head = bytes([0xA0 | n]) if n < 32 else b"\xd9" + bytes([n]) if n < 256 else b"\xda" + n.to_bytes(2, "big") \
+            if n < 65536 else b"\xdb" + n.to_bytes(4, "big")
+        return head + b
+    if isinstance(o, (list, tuple)):
+        n = len(o)
+        head = bytes([0x90 | n]) if n < 16 else b"\xdc" + n.to_bytes(2, "big") if n < 65536 else b"\xdd" + n.to_bytes(4, "big")
+        return head + b"".join(msgpack(x) for x in o)
+    if isinstance(o, dict):
+        n = len(o)
+        head = bytes([0x80 | n]) if n < 16 else b"\xde" + n.to_bytes(2, "big") if n < 65536 else b"\xdf" + n.to_bytes(4, "big")
+        return head + b"".join(msgpack(k) + msgpack(v) for k, v in o.items())
+    raise TypeError("can't msgpack " + type(o).__name__)
+
+
+_EIP712_DOMAIN = keccak256(b"EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)")
+_AGENT_TYPE = keccak256(b"Agent(string source,bytes32 connectionId)")
+_HL_DOMAIN = keccak256(_EIP712_DOMAIN + keccak256(b"Exchange") + keccak256(b"1") + (1337).to_bytes(32, "big") + b"\x00" * 32)
+
+
+def sign_l1_action(k, action, nonce, mainnet=True, vault=None, expires_after=None):
+    data = msgpack(action) + nonce.to_bytes(8, "big")
+    data += b"\x00" if vault is None else b"\x01" + bytes.fromhex(vault[2:])
+    if expires_after is not None:
+        data += b"\x00" + expires_after.to_bytes(8, "big")
+    connection = keccak256(data)
+    msg = keccak256(_AGENT_TYPE + keccak256(b"a" if mainnet else b"b") + connection)
+    r, s, v = ec_sign(k, keccak256(b"\x19\x01" + _HL_DOMAIN + msg))
+    return {"r": hex(r), "s": hex(s), "v": v}
+
+
+def float_to_wire(x):
+    rounded = f"{x:.8f}"
+    if abs(float(rounded) - x) >= 1e-12:
+        raise ValueError(f"{x} has too many decimals")
+    if rounded == "-0":
+        rounded = "0"
+    return f"{decimal.Decimal(rounded).normalize():f}"
+
+
+# ---------- Trade tab: your own Hyperliquid orders, signed here with an API wallet ----------
+# You make an API wallet on Hyperliquid (app.hyperliquid.xyz/API). It can place and cancel orders for your account
+# but can't withdraw. Its key is kept in trade.json next to wallets.txt (on Windows encrypted for your Windows user
+# with DPAPI), never sent to the page, and only used to sign orders sent to Hyperliquid. Trading only works from this
+# computer, not from other devices on Tailscale.
+EXCHANGE = "https://api.hyperliquid.xyz/exchange"
+TRADE_FILE = PINGS / "trade.json"
+trade_lock = threading.Lock()
+_trade_nonce = [0]
+_trade_assets = {"at": 0, "map": {}}
+_trade_fills = {"at": 0, "user": "", "rows": []}
+
+
+def _dpapi(data, protect):
+    import ctypes
+    from ctypes import wintypes
+
+    class Blob(ctypes.Structure):
+        _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
+    buf = ctypes.create_string_buffer(data, len(data))
+    inp, out = Blob(len(data), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char))), Blob()
+    crypt = ctypes.windll.crypt32
+    fn = crypt.CryptProtectData if protect else crypt.CryptUnprotectData
+    if not fn(ctypes.byref(inp), "Perp Desk API wallet" if protect else None, None, None, None, 0x1, ctypes.byref(out)):
+        raise OSError("Windows couldn't " + ("protect" if protect else "unlock") + " the API wallet key.")
+    try:
+        return ctypes.string_at(out.pbData, out.cbData)
+    finally:
+        ctypes.windll.kernel32.LocalFree(ctypes.cast(out.pbData, ctypes.c_void_p))
+
+
+def trade_conf():
+    return read_json(TRADE_FILE, None) or {}
+
+
+def trade_key():
+    c = trade_conf()
+    if not c.get("key"):
+        raise RuntimeError("Set up your API wallet first.")
+    raw = base64.b64decode(c["key"])
+    if c.get("prot") == "dpapi":
+        raw = _dpapi(raw, False)
+    return key_from_hex(raw.decode())
+
+
+def trade_save(account, key_hex, agent_name):
+    k = key_from_hex(key_hex)
+    raw = ("%064x" % k).encode()
+    prot = "plain"
+    if os.name == "nt":
+        raw, prot = _dpapi(raw, True), "dpapi"
+    PINGS.mkdir(parents=True, exist_ok=True)
+    TRADE_FILE.write_text(json.dumps({"account": account, "agent": address_of(k), "agentName": agent_name,
+                                      "key": base64.b64encode(raw).decode(), "prot": prot, "at": time.time()}, indent=2), encoding="utf-8")
+    if os.name != "nt":
+        os.chmod(TRADE_FILE, 0o600)
+
+
+def trade_assets(force=False):
+    """coin -> asset id, size decimals, max leverage and isolated-only, for every perp dex (cached 10 minutes)."""
+    if not force and _trade_assets["map"] and time.time() - _trade_assets["at"] < 600:
+        return _trade_assets["map"]
+    m = {}
+    dexs = post({"type": "perpDexs"}) or []
+    for i, d in enumerate(dexs):
+        name = "" if i == 0 or not d else d.get("name", "")
+        if i and not name:
+            continue
+        meta = post({"type": "meta", "dex": name} if name else {"type": "meta"})
+        offset = 0 if i == 0 else 110000 + (i - 1) * 10000
+        for j, u in enumerate(meta.get("universe", [])):
+            if u.get("isDelisted"):
+                continue
+            m[u["name"]] = {"asset": offset + j, "szd": int(u["szDecimals"]), "maxLev": int(u.get("maxLeverage") or 1),
+                            "onlyIsolated": bool(u.get("onlyIsolated") or u.get("marginMode") in ("strictIsolated", "noCross")),
+                            "dex": name}
+    _trade_assets.update(at=time.time(), map=m)
+    return m
+
+
+def trade_asset(coin):
+    a = trade_assets().get(coin) or trade_assets(force=True).get(coin)
+    if not a:
+        raise RuntimeError(f"{coin} isn't a Hyperliquid perp.")
+    return a
+
+
+def round_size(sz, szd):
+    q = decimal.Decimal(1).scaleb(-szd)
+    return float(decimal.Decimal(str(sz)).quantize(q, rounding=decimal.ROUND_DOWN))
+
+
+def round_px(px, szd):
+    """Hyperliquid's price rule: at most 5 significant figures and 6 - size decimals (whole numbers always work)."""
+    if px >= 100000:
+        return float(round(px))
+    return round(float(f"{px:.5g}"), max(0, 6 - szd))
+
+
+def trade_mid(coin, dex):
+    mids = post({"type": "allMids", "dex": dex} if dex else {"type": "allMids"})
+    if coin not in mids:
+        raise RuntimeError(f"No price for {coin} right now.")
+    return float(mids[coin])
+
+
+def trade_send(action):
+    """Signs an action with the API wallet and sends it to Hyperliquid's exchange."""
+    k = trade_key()
+    with trade_lock:
+        nonce = max(int(time.time() * 1000), _trade_nonce[0] + 1)
+        _trade_nonce[0] = nonce
+    body = {"action": action, "nonce": nonce, "signature": sign_l1_action(k, action, nonce), "vaultAddress": None}
+    req = urllib.request.Request(EXCHANGE, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            res = json.load(r)
+    except urllib.error.HTTPError as e:
+        raise RuntimeError("Hyperliquid answered " + str(e.code) + ": " + e.read().decode("utf-8", "replace")[:300])
+    if res.get("status") != "ok":
+        raise RuntimeError(str(res.get("response") or res)[:400])
+    return res.get("response") or {}
+
+
+def trade_statuses(resp):
+    out = []
+    for s in ((resp.get("data") or {}).get("statuses") or []):
+        if isinstance(s, dict) and "error" in s:
+            out.append({"error": s["error"]})
+        elif isinstance(s, dict) and "filled" in s:
+            f = s["filled"]
+            out.append({"filled": True, "size": float(f["totalSz"]), "avgPx": float(f["avgPx"]), "oid": f.get("oid")})
+        elif isinstance(s, dict) and "resting" in s:
+            out.append({"resting": True, "oid": s["resting"].get("oid")})
+        else:
+            out.append({"note": str(s)})
+    return out
+
+
+def trade_order(b):
+    coin = str(b.get("coin") or "")
+    a = trade_asset(coin)
+    buy = b.get("side") == "buy"
+    size = round_size(float(b.get("size") or 0), a["szd"])
+    if size <= 0:
+        raise RuntimeError("The size rounds to 0. Use a bigger size.")
+    reduce = bool(b.get("reduceOnly"))
+    if b.get("leverage"):
+        lev = max(1, min(int(b["leverage"]), a["maxLev"]))
+        cross = bool(b.get("cross", True)) and not a["onlyIsolated"]
+        trade_send({"type": "updateLeverage", "asset": a["asset"], "isCross": cross, "leverage": lev})
+    if b.get("type") == "limit":
+        px = round_px(float(b.get("price") or 0), a["szd"])
+        if px <= 0:
+            raise RuntimeError("Enter a limit price.")
+        tif = b.get("tif") if b.get("tif") in ("Gtc", "Ioc", "Alo") else "Gtc"
+    else:
+        slip = min(max(float(b.get("slippage") or 3), 0.1), 10) / 100
+        mid = trade_mid(coin, a["dex"])
+        px, tif = round_px(mid * (1 + slip) if buy else mid * (1 - slip), a["szd"]), "Ioc"
+    orders = [{"a": a["asset"], "b": buy, "p": float_to_wire(px), "s": float_to_wire(size), "r": reduce, "t": {"limit": {"tif": tif}}}]
+    for kind in ("tp", "sl"):          # take profit / stop loss: market orders that close the position when hit
+        trig = float(b.get(kind) or 0)
+        if trig > 0:
+            trig = round_px(trig, a["szd"])
+            worst = round_px(trig * (0.9 if buy else 1.1), a["szd"])
+            orders.append({"a": a["asset"], "b": not buy, "p": float_to_wire(worst), "s": float_to_wire(size), "r": True,
+                           "t": {"trigger": {"isMarket": True, "triggerPx": float_to_wire(trig), "tpsl": kind}}})
+    resp = trade_send({"type": "order", "orders": orders, "grouping": "normalTpsl" if len(orders) > 1 else "na"})
+    return {"ok": True, "statuses": trade_statuses(resp), "size": size, "px": px}
+
+
+def trade_account(coin=""):
+    c = trade_conf()
+    user = c.get("account")
+    if not user:
+        return {"setup": False}
+    dex = trade_assets().get(coin, {}).get("dex", "") if coin else ""
+    st = post({"type": "clearinghouseState", "user": user})
+    dst = post({"type": "clearinghouseState", "user": user, "dex": dex}) if dex else None
+    orders = post({"type": "frontendOpenOrders", "user": user})
+    if dex:
+        orders = orders + post({"type": "frontendOpenOrders", "user": user, "dex": dex})
+    if time.time() - _trade_fills["at"] > 30 or _trade_fills["user"] != user:
+        _trade_fills.update(at=time.time(), user=user, rows=post({"type": "userFills", "user": user})[:30])
+    fills = _trade_fills["rows"]
+    pos = []
+    for s in (st, dst):
+        for ap in (s or {}).get("assetPositions", []):
+            p = ap["position"]
+            sz = float(p["szi"])
+            if sz:
+                pos.append({"coin": p["coin"], "side": "LONG" if sz > 0 else "SHORT", "size": abs(sz),
+                            "value": abs(float(p["positionValue"])), "entry": float(p["entryPx"] or 0),
+                            "upnl": float(p.get("unrealizedPnl") or 0), "roe": float(p.get("returnOnEquity") or 0),
+                            "lev": (p.get("leverage") or {}).get("value"), "cross": (p.get("leverage") or {}).get("type") == "cross",
+                            "liq": float(p["liquidationPx"]) if p.get("liquidationPx") else None,
+                            "margin": float(p.get("marginUsed") or 0)})
+    ms = st.get("marginSummary") or {}
+    out = {"setup": True, "account": user, "agent": c.get("agent"), "agentName": c.get("agentName"),
+           "value": float(ms.get("accountValue") or 0), "marginUsed": float(ms.get("totalMarginUsed") or 0),
+           "withdrawable": float(st.get("withdrawable") or 0), "positions": pos,
+           "orders": [{"coin": o["coin"], "oid": o["oid"], "side": "buy" if o["side"] == "B" else "sell", "size": float(o["sz"]),
+                       "px": float(o["limitPx"]), "type": o.get("orderType"), "trigger": o.get("triggerPx") if o.get("isTrigger") else None,
+                       "reduce": o.get("reduceOnly"), "time": o.get("timestamp")} for o in orders],
+           "fills": [{"coin": f["coin"], "dir": f.get("dir"), "px": float(f["px"]), "size": float(f["sz"]),
+                      "pnl": float(f.get("closedPnl") or 0), "fee": float(f.get("fee") or 0), "time": f["time"]} for f in fills]}
+    if dst:
+        dm = dst.get("marginSummary") or {}
+        out["dex"] = {"name": dex, "value": float(dm.get("accountValue") or 0), "withdrawable": float(dst.get("withdrawable") or 0)}
+    if coin:
+        a = trade_asset(coin)
+        try:
+            ad = post({"type": "activeAssetData", "user": user, "coin": coin})
+            lev = ad.get("leverage") or {}
+            out["asset"] = {"lev": lev.get("value"), "cross": lev.get("type") != "isolated",
+                            "available": [float(x) for x in ad.get("availableToTrade") or []], "mark": float(ad.get("markPx") or 0)}
+        except Exception:
+            out["asset"] = {}
+        out["asset"].update(szd=a["szd"], maxLev=a["maxLev"], onlyIsolated=a["onlyIsolated"], dex=a["dex"])
+    return out
+
+
+def trade_setup(b):
+    account = str(b.get("account") or "").strip().lower()
+    if not ADDR_RE.fullmatch(account):
+        raise RuntimeError("Enter your Hyperliquid account address (0x… 42 characters): the one you trade from, not the API wallet.")
+    k = key_from_hex(b.get("key"))
+    agent = address_of(k)
+    if agent == account:
+        raise RuntimeError("That's your main wallet's key. Use an API wallet's key instead: it can trade but can't withdraw.")
+    agents = post({"type": "extraAgents", "user": account}) or []
+    match = next((x for x in agents if str(x.get("address", "")).lower() == agent), None)
+    if not match:
+        raise RuntimeError(f"Hyperliquid doesn't list API wallet {agent[:6]}…{agent[-4:]} for that account. Authorize it on "
+                           "app.hyperliquid.xyz/API first (or check it hasn't expired).")
+    trade_save(account, "%064x" % k, match.get("name") or "")
+    return {"ok": True, "agent": agent, "name": match.get("name") or "", "validUntil": match.get("validUntil")}
+
+
+def trade_close(coin, slippage=3):
+    a = trade_asset(coin)
+    user = trade_conf().get("account")
+    st = post({"type": "clearinghouseState", "user": user, "dex": a["dex"]} if a["dex"] else {"type": "clearinghouseState", "user": user})
+    szi = next((float(x["position"]["szi"]) for x in st.get("assetPositions", []) if x["position"]["coin"] == coin), 0)
+    if not szi:
+        raise RuntimeError(f"You have no {coin} position.")
+    return trade_order({"coin": coin, "side": "sell" if szi > 0 else "buy", "size": abs(szi), "type": "market",
+                        "reduceOnly": True, "slippage": slippage})
+
+
+def trade_cancel(coin, oid):
+    resp = trade_send({"type": "cancel", "cancels": [{"a": trade_asset(coin)["asset"], "o": int(oid)}]})
+    st = trade_statuses(resp)
+    if st and st[0].get("error"):
+        raise RuntimeError(st[0]["error"])
+    return {"ok": True}
 
 
 # ---------- updates: bring this copy up to date with the main branch on GitHub ----------

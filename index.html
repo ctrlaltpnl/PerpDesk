@@ -463,6 +463,53 @@ tr.wgroup.fav b { color: #ffd400; }
 .theme-sample b { margin-left: auto; color: var(--sw-ink); font: 800 13px var(--display); }
 .theme-name { font: 700 11px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+/* Trade tab */
+.td-setup { max-width: 680px; padding: 18px 20px; }
+.td-setup h3 { margin: 0 0 10px; font: 800 16px var(--display); letter-spacing: .5px; }
+.td-setup ol { margin: 8px 0 14px; padding-left: 20px; line-height: 1.6; }
+.td-setup .field { width: 100%; margin-bottom: 10px; }
+.td-bar { display: flex; align-items: center; gap: 14px; padding: 10px 14px; margin-bottom: 12px; flex-wrap: wrap; overflow: visible; }
+.td-coin { display: flex; align-items: center; gap: 8px; }
+.td-coin input { width: 150px; font: 800 15px var(--display); letter-spacing: .5px; background: var(--soft); color: var(--ink); border: 2px solid #000; padding: 4px 8px; }
+.td-mkt, .td-acct { font: 500 12px var(--mono); color: var(--grey); display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+.td-mkt b, .td-acct b { color: var(--ink); font-weight: 700; }
+.td-mkt .td-px { font: 800 16px var(--mono); color: var(--ink); }
+.td-grid { display: grid; grid-template-columns: minmax(0, 2.3fr) minmax(300px, 1fr); gap: 12px; margin-bottom: 12px; align-items: start; }
+.td-chart { padding: 8px; }
+.td-chart .mchart { height: max(460px, calc(100vh - 330px)); margin: 0; }
+.td-ticket { padding: 14px; display: flex; flex-direction: column; gap: 10px; overflow: visible; }
+.td-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.td-sides button { padding: 9px 0; border: 2px solid #000; background: var(--soft); color: var(--grey); cursor: pointer; font: 800 13px var(--display); letter-spacing: .5px; }
+.td-sides button.on[data-tdside="buy"] { background: var(--long); color: #000; box-shadow: 3px 3px 0 #000; }
+.td-sides button.on[data-tdside="sell"] { background: var(--short); color: #fff; box-shadow: 3px 3px 0 #000; }
+.td-f { display: flex; flex-direction: column; gap: 4px; font: 700 11px var(--mono); color: var(--grey); }
+.td-f input, .td-f select, .td-row select, .td-in select { background: var(--soft); color: var(--ink); border: 2px solid #000; padding: 6px 8px; font: 600 13px var(--mono); min-width: 0; }
+.td-in { display: flex; gap: 6px; }
+.td-in input { flex: 1; }
+.td-f b { color: var(--ink); }
+.td-f input[type=range] { padding: 0; border: 0; background: none; accent-color: var(--lime); }
+.td-pcts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.td-pcts button { background: var(--soft); border: 2px solid #000; color: var(--grey); cursor: pointer; font: 700 11px var(--mono); padding: 3px 0; }
+.td-pcts button:hover { color: var(--ink); background: var(--paper); }
+.td-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.td-half { flex: 1; min-width: 0; }
+.td-chk { display: flex; align-items: center; gap: 6px; font: 600 11px var(--mono); color: var(--grey); }
+.td-chk input:not([type=checkbox]) { width: 46px; background: var(--soft); color: var(--ink); border: 2px solid #000; padding: 4px; font: 600 12px var(--mono); }
+.td-sum { border-top: 2px dashed var(--line, #333); padding-top: 8px; display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; font: 500 12px var(--mono); color: var(--grey); }
+.td-sum b { color: var(--ink); text-align: right; font-weight: 700; }
+.td-go { padding: 11px; font: 800 14px var(--display); letter-spacing: .5px; }
+.td-go.buy { background: var(--long); color: #000; }
+.td-go.sell { background: var(--short); color: #fff; }
+.td-go:disabled { opacity: .5; cursor: not-allowed; }
+.td-note { margin: 0; }
+.td-lists { padding: 12px 14px; }
+.td-ltabs { margin-bottom: 10px; }
+.td-ltabs .chip b { color: var(--ink); margin-left: 4px; }
+.td-conf { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; font: 500 13px var(--mono); margin: 12px 0; }
+.td-conf span { color: var(--grey); }
+.td-conf b { color: var(--ink); }
+.td-big { font: 800 18px var(--display); letter-spacing: .5px; margin: 6px 0 2px; }
+@media (max-width: 900px) { .td-grid { grid-template-columns: 1fr; } .td-chart .mchart { height: 340px; } }
 @media (max-width: 1100px) { .icon-btn .lbl { display: none; } }
 @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
 /* phones and narrow windows (website): a header that says where you are, and the sections as a tab bar at the bottom */
@@ -481,10 +528,10 @@ tr.wgroup.fav b { color: #ffd400; }
   body:not(.app) header .icon-btn { padding: 4px 7px; flex: none; }
   body:not(.app) #acctBtn { max-width: 96px; overflow: hidden; text-overflow: ellipsis; }
 
-  body:not(.app) #mnav { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; position: fixed; left: 0; right: 0; bottom: 0; z-index: 8;
+  body:not(.app) #mnav { display: grid; grid-template-columns: repeat(8, 1fr); gap: 1px; position: fixed; left: 0; right: 0; bottom: 0; z-index: 8;
     padding: 5px 4px calc(5px + env(safe-area-inset-bottom)); background: var(--paper); border-top: 2px solid #000; }
   #mnav button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 46px;
-    padding: 4px 0; background: none; border: 2px solid transparent; color: var(--grey); cursor: pointer; font: 700 9.5px var(--mono);
+    padding: 4px 0; background: none; border: 2px solid transparent; color: var(--grey); cursor: pointer; font: 700 9px var(--mono);
     -webkit-tap-highlight-color: transparent; }
   #mnav button svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: square; stroke-linejoin: miter; }
   #mnav button.on { background: var(--lime); color: var(--on-accent); border-color: #000; box-shadow: 2px 2px 0 #000; }
@@ -535,6 +582,7 @@ tr.wgroup.fav b { color: #ffd400; }
     <button data-tab="heat">Heatmap</button>
     <button data-tab="flow">Order Flow</button>
     <button data-tab="matrix">Matrix</button>
+    <button data-tab="trade">Trade</button>
   </nav>
   <div class="spacer"></div>
   <div class="status" id="status">Connecting…</div>
@@ -729,6 +777,42 @@ tr.wgroup.fav b { color: #ffd400; }
     <p class="hint" id="lbHint">Est. start = account value minus all-time PnL. Deposits and withdrawals make it rough.
       Style = how long they usually hold a position, from their last 2,000 trades. Worked out in the background at about 10 seconds per trader (Hyperliquid's limit), then saved for 3 days.</p>
   </section>
+  <section id="tab-trade" hidden>
+    <div id="tdSetup"></div>
+    <div id="tdMain" hidden>
+      <div class="card td-bar">
+        <label class="td-coin" title="Pick any Hyperliquid perp"><input id="tdCoin" list="tdCoins" autocomplete="off" spellcheck="false"></label>
+        <datalist id="tdCoins"></datalist>
+        <span id="tdMkt" class="td-mkt"></span>
+        <div class="spacer"></div>
+        <span id="tdAcct" class="td-acct"></span>
+        <button class="btn small" id="tdKey" title="Your API wallet: what it can do, or remove it from this computer">🔑 API wallet</button>
+      </div>
+      <div class="td-grid">
+        <div class="card td-chart" id="tdChartBox"></div>
+        <form class="card td-ticket" id="tdForm" autocomplete="off">
+          <div class="td-sides"><button type="button" data-tdside="buy" class="on">Long</button><button type="button" data-tdside="sell">Short</button></div>
+          <div class="chips td-types"><span class="chip on" data-tdtype="market">Market</span><span class="chip" data-tdtype="limit">Limit</span></div>
+          <label class="td-f" id="tdPriceRow" hidden>Limit price<span class="td-in"><input id="tdPrice" inputmode="decimal"><button type="button" class="btn small" id="tdMid">Mid</button></span></label>
+          <label class="td-f">Size<span class="td-in"><input id="tdSize" inputmode="decimal" placeholder="0"><select id="tdUnit"><option value="usd">USD</option><option value="coin">Coin</option></select></span></label>
+          <div class="td-pcts"><button type="button" data-tdpct="25">25%</button><button type="button" data-tdpct="50">50%</button><button type="button" data-tdpct="75">75%</button><button type="button" data-tdpct="100">Max</button></div>
+          <label class="td-f">Leverage <b id="tdLevV">1x</b><input type="range" id="tdLev" min="1" max="50" value="1"></label>
+          <div class="td-row"><select id="tdMargin"><option value="cross">Cross margin</option><option value="isolated">Isolated margin</option></select>
+            <select id="tdTif" hidden title="Good till cancelled, immediate or cancel, or post only (maker only)"><option value="Gtc">GTC</option><option value="Ioc">IOC</option><option value="Alo">Post only</option></select>
+            <label class="td-chk" id="tdSlipRow" title="Market orders fill at the best prices up to this far from the mid price">Slippage <input id="tdSlip" inputmode="decimal" value="3">%</label></div>
+          <div class="td-row"><label class="td-f td-half">Take profit<input id="tdTp" inputmode="decimal" placeholder="price"></label><label class="td-f td-half">Stop loss<input id="tdSl" inputmode="decimal" placeholder="price"></label></div>
+          <label class="td-chk"><input type="checkbox" id="tdReduce"> Reduce only (only shrinks a position)</label>
+          <div class="td-sum" id="tdSum"></div>
+          <button type="submit" class="btn td-go buy" id="tdGo">Long</button>
+          <p class="hint td-note">Every order asks you to confirm first. Orders are signed on this computer with your API wallet and sent straight to Hyperliquid.</p>
+        </form>
+      </div>
+      <div class="card td-lists">
+        <div class="chips td-ltabs"><span class="chip on" data-tdlist="pos">Positions</span><span class="chip" data-tdlist="ord">Open orders</span><span class="chip" data-tdlist="fill">Fills</span></div>
+        <div id="tdList"></div>
+      </div>
+    </div>
+  </section>
 </main>
 
 <footer id="ftr">
@@ -750,6 +834,7 @@ tr.wgroup.fav b { color: #ffd400; }
   <button data-tab="heat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22c4 0 7-3 7-7 0-4.5-3.5-6.5-4.5-11-2 1.8-3.2 4-3 6.5C10 9.5 9 8.3 9 6.5 6.2 8.5 5 11.5 5 15c0 4 3 7 7 7z"/></svg><span>Heatmap</span></button>
   <button data-tab="flow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h15M14 4l4 4-4 4M21 16H6M10 12l-4 4 4 4"/></svg><span>Flow</span></button>
   <button data-tab="matrix"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18"/><path d="M12 3v18M3 12h18M6.5 6.5h2M15.5 15.5h2"/></svg><span>Matrix</span></button>
+  <button data-tab="trade"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l6-6 4 4 7-7M14 8h6v6"/></svg><span>Trade</span></button>
 </div>
 <div class="fpop" id="favPop"></div>
 <div class="fpop right" id="histPop"></div>
@@ -1008,6 +1093,7 @@ function showTab(name) {
   if (tab === "monitor") loadMarkets().then(render);
   if (tab === "flow") { flowConnect(); loadMarkets().then(() => renderFlow(true)); }
   if (tab === "matrix") { renderMatrix(); loadMarkets().then(fillCoinList); loadMatrix(); }
+  if (tab === "trade") tdOpen();
   render();
 }
 document.querySelectorAll("nav button, #mnav button").forEach(b => b.onclick = () => { showTab(b.dataset.tab); if (b.closest("#mnav")) scrollTo(0, 0); });
@@ -1036,7 +1122,7 @@ setInterval(refresh, 3000); refresh();
 function render() { if (!S) return; if (tab === "wallets") renderWallets(); if (tab === "live") renderLive(); if (tab === "monitor") renderMonitor(); mobHead(); }
 
 // ---------- phone header: what this tab shows, plus its main action ----------
-const TAB_TITLE = {wallets: "Wallets", live: "Live Trades", monitor: "Monitor", leaders: "Leaderboard", heat: "Heatmap", flow: "Order Flow", matrix: "Matrix"};
+const TAB_TITLE = {wallets: "Wallets", live: "Live Trades", monitor: "Monitor", leaders: "Leaderboard", heat: "Heatmap", flow: "Order Flow", matrix: "Matrix", trade: "Trade"};
 const TAB_SUB = {leaders: "Hyperliquid's top traders by style", heat: "When your traders trade, in your time",
   flow: "Live buys vs sells, big trades and the tape", matrix: "Price, open interest, CVD and funding together"};
 function mobHead() {
@@ -1063,6 +1149,8 @@ function mobHead() {
     const open = document.body.classList.contains("mfilt");
     act = [open ? "Done" : "Filters", () => { document.body.classList.toggle("mfilt"); mobHead(); }, open];
   }
+  if (tab === "trade" && td.a && td.a.setup) { title = "Trade " + td.coin; sub = `Account ${money(td.a.value)} · withdrawable ${money(td.a.withdrawable)}`; }
+  else if (tab === "trade") sub = "Your Hyperliquid orders through an API wallet";
   $("#mhTitle").textContent = title; $("#mhSub").innerHTML = sub;
   const b = $("#mhAct"); b.hidden = !act; if (act) { b.textContent = act[0]; b.onclick = act[1]; } b.classList.toggle("on", !!(act && act[2]));
   $("#mLiveBadge").textContent = $("#liveBadge").textContent; $("#mLiveBadge").hidden = $("#liveBadge").hidden;
@@ -1479,7 +1567,6 @@ const mcColors = () => { const st = getComputedStyle(document.documentElement), 
 const mcTheme = c => ({layout: {background: {type: "solid", color: "rgba(0,0,0,0)"}, textColor: c.grey, fontFamily: "JetBrains Mono, Consolas, monospace", fontSize: 10},
   grid: {vertLines: {visible: false}, horzLines: {color: c.soft}}});
 function mountMonCharts() {
-  if (!mcOn) { Object.keys(monCharts).forEach(mcDrop); return; }
   // a chart is built once its card has been on screen for a moment (scrolling past doesn't load it), and cleared 30 s
   // after it leaves the screen, so hundreds of coins stay light
   mcObs ||= new IntersectionObserver(es => es.forEach(e => { const mc = monCharts[e.target.dataset.coin]; if (!mc) return;
@@ -1487,7 +1574,8 @@ function mountMonCharts() {
     if (mc.visible) mc.showT = setTimeout(() => mc.visible && mcStart(mc), mc.chart ? 0 : 250);
     else { mcSub(mc, false); mc.hideT = setTimeout(() => !mc.visible && mcClear(mc), 30000); } }), {rootMargin: "100px"});
   const seen = new Set();
-  document.querySelectorAll("#mGroups [data-mchart]").forEach(slot => {
+  // Monitor's cards (when Charts is on) and the Trade tab's chart
+  document.querySelectorAll((mcOn ? "#mGroups [data-mchart], " : "") + "#tdChartBox [data-mchart]").forEach(slot => {
     const c = slot.dataset.mchart; seen.add(c);
     let mc = monCharts[c];
     if (!mc) {
@@ -2314,6 +2402,226 @@ $("#settingsBtn").onclick = () => modal(`<h3>Settings</h3>
   $("#sSave").onclick = async () => { await api("/api/settings", {poll_seconds: +$("#sPoll").value, min_position_usd: +$("#sMin").value, min_change_pct: +$("#sChg").value, toast: $("#sToast").checked,
     sound_long: $("#sSndL").value, sound_short: $("#sSndS").value, sound_volume: +$("#sVol").value}); closeModal(); refresh(); };
 });
+
+// ---------- Trade: your own Hyperliquid orders, signed on this computer with an API wallet ----------
+const td = {coin: localStorage.getItem("pd.tdCoin") || "BTC", side: "buy", type: "market", list: "pos", a: null, chartCoin: "", levFor: "", busy: false};
+const tdNum = sel => { const v = parseFloat(String($(sel).value || "").replace(/,/g, "")); return isFinite(v) ? v : 0; };
+const tdFmt = (x, d) => x == null || !isFinite(x) ? "–" : (+x).toLocaleString(undefined, {maximumFractionDigits: d ?? 6});
+function tdOpen() { loadMarkets().then(() => { $("#tdCoins").innerHTML = markets.map(m => `<option value="${esc(m.coin)}">`).join(""); tdLoad(); }); }
+async function tdLoad() {
+  let a; try { a = await api("/api/trade?coin=" + encodeURIComponent(td.coin)); } catch (e) { a = {error: e.message}; }
+  td.a = a; tdRender();
+}
+setInterval(() => { if (tab === "trade" && !document.hidden && td.a && td.a.setup && !td.busy) tdLoad(); }, 8000);
+
+function tdSetupHtml(a) {
+  if (a.web) return `<div class="card td-setup"><h3>Trade from Perp Desk</h3><p class="hint">Trading works in the Perp Desk app on your computer (Windows or Mac),
+    where your API wallet's key stays on that computer. The website can't hold a trading key safely, so it doesn't trade.</p></div>`;
+  if (a.remote) return `<div class="card td-setup"><h3>Trade from Perp Desk</h3><p class="hint">Trading only works on the computer Perp Desk runs on,
+    so a key on that computer can't be used from other devices.</p></div>`;
+  return `<div class="card td-setup"><h3>Connect an API wallet to trade</h3>
+    <p class="hint">Perp Desk places your Hyperliquid orders with an <b>API wallet</b>: a key that can place and cancel orders for your account
+      but can't withdraw or move your money.</p>
+    <ol class="hint"><li>On Hyperliquid, open <a href="https://app.hyperliquid.xyz/API" target="_blank" rel="noopener" style="color:var(--accent)">app.hyperliquid.xyz/API</a>,
+      give the API wallet a name (like Perp Desk) and click Generate.</li>
+      <li>Copy its <b>private key</b>, then click Authorize and confirm in your wallet. Pick how long it stays valid (up to 180 days).</li>
+      <li>Paste your account address (the wallet you trade with) and the API wallet's private key here.</li></ol>
+    ${a.error ? `<p class="hint neg">${esc(a.error)}</p>` : ""}
+    <label>Your Hyperliquid account address</label><input class="field" id="tdAcctIn" placeholder="0x…" spellcheck="false" autocomplete="off">
+    <label>API wallet private key</label><input class="field" id="tdKeyIn" type="password" placeholder="0x…" spellcheck="false" autocomplete="off">
+    <p class="hint">The key stays on this computer${navigator.userAgent.includes("Windows") ? ", encrypted for your Windows user," : ""} in trade.json next to your wallet list.
+      It's only used to sign orders sent to Hyperliquid, and the page never sees it again. Anyone signed in to this computer as you can trade with it.</p>
+    <div class="row-end" style="justify-content:flex-start"><button class="btn primary" id="tdSave">Connect</button></div></div>`;
+}
+
+function tdRender() {
+  const a = td.a || {};
+  const setup = a.setup === true;
+  $("#tdSetup").hidden = setup; $("#tdMain").hidden = !setup;
+  if (!setup) {
+    if (!$("#tdSetup").dataset.shown || a.error || a.web || a.remote) {
+      $("#tdSetup").innerHTML = tdSetupHtml(a); $("#tdSetup").dataset.shown = "1";
+      const s = $("#tdSave"); if (s) s.onclick = tdConnect;
+    }
+    mobHead(); return;
+  }
+  if (document.activeElement !== $("#tdCoin")) $("#tdCoin").value = td.coin;
+  const m = mktMap[td.coin] || {}, as = a.asset || {};
+  const mark = as.mark || m.px;
+  $("#tdMkt").innerHTML = `<span class="td-px">${px(mark)}</span>${m.chg != null ? `<span class="${cls(m.chg)}">${m.chg > 0 ? "+" : ""}${m.chg.toFixed(2)}%</span>` : ""}` +
+    (m.funding != null ? `<span>Funding <b class="${cls(m.funding)}">${(m.funding * 100).toFixed(4)}%/h</b></span>` : "") +
+    (m.oi ? `<span>OI <b>${money(m.oi)}</b></span>` : "") + (as.maxLev ? `<span>Max <b>${as.maxLev}x</b></span>` : "");
+  const d = a.dex;
+  $("#tdAcct").innerHTML = `<span>Account <b>${money(a.value)}</b></span><span>Withdrawable <b>${money(a.withdrawable)}</b></span>` +
+    (d ? `<span>${esc(d.name)} dex <b>${money(d.value)}</b></span>` : "") +
+    `<span title="API wallet ${esc(a.agent || "")}">${esc(short(a.account || ""))}</span>`;
+  // the chart: the same live candles as Monitor, with your favorites' bubbles
+  if (td.chartCoin !== td.coin || !monCharts[td.coin] || !$("#tdChartBox").contains(monCharts[td.coin].el)) {
+    td.chartCoin = td.coin; $("#tdChartBox").innerHTML = `<div class="mchart-slot" data-mchart="${esc(td.coin)}"></div>`; mountMonCharts();
+  }
+  // leverage and margin mode follow the coin's current setting until you change them
+  if (td.levFor !== td.coin && as.maxLev) {
+    td.levFor = td.coin; const lv = $("#tdLev"); lv.max = as.maxLev; lv.value = Math.min(as.lev || 1, as.maxLev);
+    $("#tdMargin").value = as.cross === false || as.onlyIsolated ? "isolated" : "cross";
+    $("#tdMargin").querySelector('[value="cross"]').disabled = !!as.onlyIsolated;
+  }
+  tdTicket(); tdLists(); mobHead();
+}
+
+function tdCalc() {
+  const a = td.a || {}, as = a.asset || {}, m = mktMap[td.coin] || {};
+  const mark = as.mark || m.px || 0, limit = td.type === "limit";
+  const price = limit ? tdNum("#tdPrice") : mark;
+  const raw = tdNum("#tdSize"), unit = $("#tdUnit").value;
+  const size = !price ? 0 : unit === "usd" ? raw / price : raw;
+  const lev = +$("#tdLev").value || 1, notional = size * price;
+  const slip = Math.min(Math.max(tdNum("#tdSlip") || 3, 0.1), 10);
+  const worst = limit ? price : mark * (td.side === "buy" ? 1 + slip / 100 : 1 - slip / 100);
+  const avail = (as.available || [])[td.side === "buy" ? 0 : 1];
+  const fee = notional * (limit && $("#tdTif").value === "Alo" ? 0.00015 : 0.00045);
+  return {mark, price, size, lev, notional, margin: notional / lev, slip, worst, avail, fee, limit, szd: as.szd ?? 4,
+    cross: $("#tdMargin").value === "cross", tp: tdNum("#tdTp"), sl: tdNum("#tdSl"), reduce: $("#tdReduce").checked};
+}
+function tdTicket() {
+  const c = tdCalc(), buy = td.side === "buy";
+  document.querySelectorAll("[data-tdside]").forEach(b => b.classList.toggle("on", b.dataset.tdside === td.side));
+  document.querySelectorAll("[data-tdtype]").forEach(b => b.classList.toggle("on", b.dataset.tdtype === td.type));
+  $("#tdPriceRow").hidden = !c.limit; $("#tdTif").hidden = !c.limit; $("#tdSlipRow").hidden = c.limit;
+  $("#tdLevV").textContent = c.lev + "x";
+  const tpBad = c.tp && c.price && (buy ? c.tp <= c.price : c.tp >= c.price), slBad = c.sl && c.price && (buy ? c.sl >= c.price : c.sl <= c.price);
+  $("#tdSum").innerHTML = `<span>Size</span><b>${c.size ? tdFmt(c.size, c.szd) + " " + esc(td.coin.replace(/^.*:/, "")) : "–"}</b>
+    <span>Order value</span><b>${money(c.notional)}</b><span>Margin needed</span><b>${money(c.margin)}</b>
+    ${c.avail != null ? `<span title="Biggest order Hyperliquid allows on this side at the coin's current leverage">Max order value</span><b>${money(c.avail)}</b>` : ""}
+    ${c.limit ? "" : `<span>Worst fill price</span><b>${px(c.worst)}</b>`}
+    <span>Fee (about)</span><b>${c.fee ? "$" + c.fee.toFixed(c.fee < 10 ? 2 : 0) : "–"}</b>
+    ${tpBad ? `<span class="neg" style="grid-column:1/-1">Take profit should be ${buy ? "above" : "below"} the ${c.limit ? "limit" : "current"} price.</span>` : ""}
+    ${slBad ? `<span class="neg" style="grid-column:1/-1">Stop loss should be ${buy ? "below" : "above"} the ${c.limit ? "limit" : "current"} price.</span>` : ""}`;
+  const go = $("#tdGo"); go.className = "btn td-go " + td.side;
+  go.textContent = `${buy ? "Long" : "Short"} ${td.coin}${c.limit ? " at " + (c.price ? px(c.price) : "…") : " at market"}`;
+  go.disabled = td.busy || !c.size || (c.limit && !c.price);
+}
+
+function tdLists() {
+  const a = td.a || {}, pos = a.positions || [], ord = a.orders || [], fills = a.fills || [];
+  document.querySelectorAll("[data-tdlist]").forEach(b => { b.classList.toggle("on", b.dataset.tdlist === td.list);
+    const n = {pos: pos.length, ord: ord.length, fill: 0}[b.dataset.tdlist]; b.innerHTML = b.textContent.replace(/\s*\d+$/, "") + (n ? ` <b>${n}</b>` : ""); });
+  let h;
+  if (td.list === "pos") h = `<table class="mon"><thead><tr><th>Coin</th><th>Side</th><th class="num">Size</th><th class="num">Value</th><th class="num">Entry</th>
+      <th class="num">Mark</th><th class="num">PnL</th><th class="num">Liq</th><th class="num">Margin</th><th></th></tr></thead><tbody>
+    ${pos.map(p => { const mk = (mktMap[p.coin] || {}).px; return `<tr><td>${coinIcon(p.coin, 16)} <a href="#" data-tdcoin="${esc(p.coin)}" style="color:var(--ink)">${esc(p.coin)}</a></td>
+      <td><span class="pill ${p.side}">${p.side} ${p.lev}x${p.cross ? "" : " iso"}</span></td><td class="num">${tdFmt(p.size)}</td><td class="num">${money(p.value)}</td>
+      <td class="num">${px(p.entry)}</td><td class="num">${px(mk)}</td><td class="num ${cls(p.upnl)}">${money(p.upnl, 1)} <span class="dim">${(p.roe * 100).toFixed(1)}%</span></td>
+      <td class="num">${px(p.liq)}</td><td class="num">${money(p.margin)}</td>
+      <td style="text-align:right"><button class="btn small" data-tdclose="${esc(p.coin)}">Close</button></td></tr>`; }).join("") ||
+      '<tr><td colspan="10" class="empty">No open positions.</td></tr>'}</tbody></table>`;
+  else if (td.list === "ord") h = `<table class="mon"><thead><tr><th>Coin</th><th>Side</th><th>Type</th><th class="num">Size</th><th class="num">Price</th>
+      <th class="num">Trigger</th><th>Placed</th><th></th></tr></thead><tbody>
+    ${ord.map(o => `<tr><td>${coinIcon(o.coin, 16)} ${esc(o.coin)}</td><td><span class="pill ${o.side === "buy" ? "LONG" : "SHORT"}">${o.side === "buy" ? "Buy" : "Sell"}</span>${o.reduce ? ' <span class="dim">reduce</span>' : ""}</td>
+      <td>${esc(o.type || "")}</td><td class="num">${tdFmt(o.size)}</td><td class="num">${px(o.px)}</td><td class="num">${o.trigger ? esc(o.trigger) : "–"}</td>
+      <td class="dim">${o.time ? ago(o.time / 1000) + " ago" : ""}</td><td style="text-align:right"><button class="btn small" data-tdcancel="${esc(o.coin)}|${o.oid}">Cancel</button></td></tr>`).join("") ||
+      '<tr><td colspan="8" class="empty">No open orders.</td></tr>'}</tbody></table>`;
+  else h = `<table class="mon"><thead><tr><th>When</th><th>Coin</th><th>Action</th><th class="num">Price</th><th class="num">Size</th><th class="num">Closed PnL</th><th class="num">Fee</th></tr></thead><tbody>
+    ${fills.map(f => `<tr><td class="dim">${ago(f.time / 1000)} ago</td><td>${esc(f.coin)}</td><td>${esc(f.dir || "")}</td><td class="num">${px(f.px)}</td>
+      <td class="num">${tdFmt(f.size)}</td><td class="num ${cls(f.pnl)}">${f.pnl ? money(f.pnl, 1) : "–"}</td><td class="num dim">${money(f.fee)}</td></tr>`).join("") ||
+      '<tr><td colspan="7" class="empty">No fills yet.</td></tr>'}</tbody></table>`;
+  $("#tdList").innerHTML = h;
+}
+
+function tdSetCoin(c) {
+  if (!c || !(c in mktMap) || c === td.coin) return;
+  td.coin = c; try { localStorage.setItem("pd.tdCoin", c); } catch {}
+  $("#tdPrice").value = ""; $("#tdTp").value = ""; $("#tdSl").value = ""; tdLoad();
+}
+$("#tdCoin").onchange = () => { const v = $("#tdCoin").value.trim(), hit = markets.find(m => m.coin.toLowerCase() === v.toLowerCase());
+  if (hit) tdSetCoin(hit.coin); else $("#tdCoin").value = td.coin; };
+$("#tdForm").addEventListener("input", tdTicket);
+$("#tdForm").addEventListener("change", tdTicket);
+$("#tdForm").addEventListener("click", e => {
+  const s = e.target.closest("[data-tdside]"), t = e.target.closest("[data-tdtype]"), p = e.target.closest("[data-tdpct]");
+  if (s) td.side = s.dataset.tdside;
+  if (t) { td.type = t.dataset.tdtype; if (td.type === "limit" && !$("#tdPrice").value) $("#tdPrice").value = tdCalc().mark || ""; }
+  if (p) { const c = tdCalc(); if (c.avail) { const usd = c.avail * p.dataset.tdpct / 100 * 0.995;
+    $("#tdUnit").value = "usd"; $("#tdSize").value = Math.floor(usd * 100) / 100; } }
+  if (s || t || p) tdTicket();
+});
+$("#tdMid").onclick = () => { $("#tdPrice").value = tdCalc().mark || ""; tdTicket(); };
+document.querySelectorAll("[data-tdlist]").forEach(b => b.onclick = () => { td.list = b.dataset.tdlist; tdLists(); });
+
+$("#tdForm").onsubmit = e => {
+  e.preventDefault();
+  const c = tdCalc(), buy = td.side === "buy", as = (td.a || {}).asset || {};
+  if (!c.size || (c.limit && !c.price)) return;
+  const levChange = c.lev !== as.lev || c.cross !== (as.cross !== false);
+  const body = {coin: td.coin, side: td.side, type: td.type, size: c.size, price: c.limit ? c.price : undefined, tif: $("#tdTif").value,
+    slippage: c.slip, reduceOnly: c.reduce, tp: c.tp || undefined, sl: c.sl || undefined,
+    leverage: levChange ? c.lev : undefined, cross: levChange ? c.cross : undefined};
+  const base = td.coin.replace(/^.*:/, "");
+  modal(`<h3>Place this order?</h3>
+    <div class="td-big ${buy ? "pos" : "neg"}">${buy ? "Long" : "Short"} ${tdFmt(c.size, c.szd)} ${esc(base)}</div>
+    <div class="td-conf">
+      <span>Type</span><b>${c.limit ? "Limit at " + px(c.price) + " (" + esc($("#tdTif").selectedOptions[0].text) + ")" : "Market, worst price " + px(c.worst) + " (" + c.slip + "% slippage)"}</b>
+      <span>Order value</span><b>${money(c.notional)}</b>
+      <span>Leverage</span><b>${c.lev}x ${c.cross ? "cross" : "isolated"}${levChange ? " (changes this coin's setting)" : ""}</b>
+      <span>Margin</span><b>${money(c.margin)}</b>
+      ${c.tp ? `<span>Take profit</span><b>${px(c.tp)}</b>` : ""}${c.sl ? `<span>Stop loss</span><b>${px(c.sl)}</b>` : ""}
+      ${c.reduce ? "<span>Reduce only</span><b>yes</b>" : ""}
+      <span>Account</span><b>${esc(short(td.a.account))}</b></div>
+    <p class="hint">Size and prices are rounded to what Hyperliquid accepts for ${esc(td.coin)}.</p>
+    <div class="row-end"><button class="btn" data-close>Cancel</button><button class="btn td-go ${td.side}" id="tdConfirm">${buy ? "Long" : "Short"} ${esc(base)}</button></div>`, () => {
+    $("#tdConfirm").onclick = async () => {
+      $("#tdConfirm").disabled = true; td.busy = true; tdTicket();
+      try {
+        const r = await api("/api/trade/order", body); closeModal();
+        (r.statuses || []).forEach((s, i) => {
+          const what = i === 0 ? "Order" : i === 1 && body.tp ? "Take profit" : "Stop loss";
+          if (s.error) toast(what + " rejected", s.error, "SHORT");
+          else if (s.filled) toast(`${buy ? "Long" : "Short"} filled`, `${tdFmt(s.size)} ${base} at ${px(s.avgPx)}`, buy ? "LONG" : "SHORT");
+          else if (s.resting) toast(i === 0 ? "Order placed" : what + " set", `${i === 0 ? (buy ? "Buy " : "Sell ") + tdFmt(r.size) + " " + base + " at " + px(r.px) : "Waiting for the trigger price"}`, buy ? "LONG" : "SHORT");
+          else toast(what, s.note || "Sent", "");
+        });
+        $("#tdSize").value = "";
+      } catch (err) { closeModal(); toast("Order not placed", err.message, "SHORT"); }
+      td.busy = false; tdLoad();
+    };
+  });
+};
+
+document.addEventListener("click", async e => {
+  const cl = e.target.closest("[data-tdclose]"), cn = e.target.closest("[data-tdcancel]"), co = e.target.closest("[data-tdcoin]");
+  if (co) { e.preventDefault(); tdSetCoin(co.dataset.tdcoin); }
+  if (cn) { const [coin, oid] = cn.dataset.tdcancel.split("|"); cn.disabled = true;
+    try { await api("/api/trade/cancel", {coin, oid: +oid}); toast("Order cancelled", coin); } catch (err) { toast("Couldn't cancel", err.message, "SHORT"); }
+    tdLoad(); }
+  if (cl) { const coin = cl.dataset.tdclose, p = ((td.a || {}).positions || []).find(x => x.coin === coin); if (!p) return;
+    modal(`<h3>Close this position?</h3><div class="td-big ${p.side === "LONG" ? "pos" : "neg"}">${p.side === "LONG" ? "Long" : "Short"} ${tdFmt(p.size)} ${esc(coin)}</div>
+      <div class="td-conf"><span>Value</span><b>${money(p.value)}</b><span>PnL now</span><b class="${cls(p.upnl)}">${money(p.upnl, 1)}</b>
+      <span>How</span><b>Market order, reduce only, up to 3% slippage</b></div>
+      <div class="row-end"><button class="btn" data-close>Cancel</button><button class="btn primary" id="tdCloseGo">Close ${esc(coin)}</button></div>`, () => {
+      $("#tdCloseGo").onclick = async () => { $("#tdCloseGo").disabled = true;
+        try { const r = await api("/api/trade/close", {coin}); closeModal(); const s = (r.statuses || [])[0] || {};
+          if (s.error) toast("Close rejected", s.error, "SHORT"); else toast("Position closed", s.filled ? `${tdFmt(s.size)} ${coin} at ${px(s.avgPx)}` : coin);
+        } catch (err) { closeModal(); toast("Couldn't close", err.message, "SHORT"); }
+        tdLoad(); }; }); }
+});
+
+async function tdConnect() {
+  const account = $("#tdAcctIn").value.trim(), key = $("#tdKeyIn").value.trim();
+  if (!account || !key) return toast("Missing", "Enter both your account address and the API wallet key.");
+  $("#tdSave").disabled = true;
+  try { const r = await api("/api/trade/setup", {account, key}); $("#tdKeyIn").value = "";
+    toast("API wallet connected", (r.name ? r.name + " · " : "") + short(r.agent)); $("#tdSetup").dataset.shown = ""; tdLoad(); }
+  catch (err) { $("#tdKeyIn").value = ""; $("#tdSave").disabled = false; td.a = {error: err.message}; $("#tdSetup").dataset.shown = ""; tdRender(); }
+}
+$("#tdKey").onclick = () => { const a = td.a || {};
+  modal(`<h3>API wallet</h3><div class="td-conf"><span>Trading account</span><b>${esc(a.account || "")}</b>
+    <span>API wallet</span><b>${esc(a.agentName ? a.agentName + " · " : "")}${esc(a.agent || "")}</b></div>
+    <p class="hint">This key can place and cancel orders for your account but can't withdraw. To stop it everywhere, remove it on
+      <a href="https://app.hyperliquid.xyz/API" target="_blank" rel="noopener" style="color:var(--accent)">app.hyperliquid.xyz/API</a>.
+      Removing it here deletes it from this computer only.</p>
+    <div class="row-end"><button class="btn" data-close>Close</button><button class="btn" id="tdForget">Remove from this computer</button></div>`, () => {
+    $("#tdForget").onclick = async () => { if (!confirm("Remove the API wallet key from this computer?")) return;
+      await api("/api/trade/forget", {}); closeModal(); td.a = null; $("#tdSetup").dataset.shown = ""; toast("API wallet removed", "Its key is deleted from this computer"); tdLoad(); };
+  }); };
 
 // ---------- updates: bring this copy up to date with the main branch on GitHub ----------
 let updInfo = null;

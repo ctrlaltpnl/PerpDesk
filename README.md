@@ -44,6 +44,20 @@ To build the setup program yourself: install [Inno Setup](https://jrsoftware.org
 powershell -ExecutionPolicy Bypass -File build-installer.ps1 -Version 1.0.0
 ```
 
+## Trade tab
+
+Place your own Hyperliquid orders from Perp Desk: market or limit, long or short, leverage and cross or isolated
+margin, take profit and stop loss, reduce only, plus your positions (with Close), open orders (with Cancel) and
+fills. Every order asks you to confirm it first.
+
+Perp Desk trades through an **API wallet**: make one at [app.hyperliquid.xyz/API](https://app.hyperliquid.xyz/API),
+authorize it, then paste your account address and the API wallet's private key into the Trade tab. An API wallet
+can place and cancel orders but can't withdraw. Its key is saved in `trade.json` next to `wallets.txt`. On Windows
+it's encrypted for your Windows user (DPAPI); on a Mac only you can read the file. The key never goes to the page,
+and Perp Desk only uses it to sign orders it sends to Hyperliquid. Orders are signed on your computer with Python's
+standard library, and the signatures match Hyperliquid's official SDK. Trading only works on the computer Perp Desk
+runs on: not from other Tailscale devices, and not on the website.
+
 ## Updates
 
 **Settings → Updates → Check for updates** (or the green **⬆ Update** button that appears in the header) brings an
