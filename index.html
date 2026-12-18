@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Perp Desk</title>
 <link rel="icon" href="/favicon.ico">
 <link rel="apple-touch-icon" href="/icon.png">
@@ -464,12 +464,69 @@ tr.wgroup.fav b { color: #ffd400; }
 .theme-name { font: 700 11px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 @media (max-width: 1100px) { .icon-btn .lbl { display: none; } }
-@media (max-width: 760px) { body:not(.app) header { flex-wrap: wrap; } .grid { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+/* phones and narrow windows (website): a header that says where you are, and the sections as a tab bar at the bottom */
+.mhead, #mhAct, #mnav, .fbtn.mob-only { display: none; }
+@media (max-width: 760px) {
+  body:not(.app) { --mnav: calc(58px + env(safe-area-inset-bottom)); }
+  body:not(.app) header { gap: 8px; padding: max(8px, env(safe-area-inset-top)) 10px 8px; }
+  body:not(.app) header nav, body:not(.app) #status, body:not(.app) header .spacer,
+  body:not(.app) #toastBtn, body:not(.app) #themeBtn { display: none; }
+  body:not(.app) .brand { font-size: 0; gap: 0; flex: none; }
+  body:not(.app) .mhead { display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: 1.2; }
+  #mhTitle { font: 800 16px var(--display); letter-spacing: .5px; text-transform: uppercase; color: var(--ink);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #mhSub { font: 500 11px var(--mono); color: var(--grey); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  body:not(.app) #mhAct:not([hidden]) { display: inline-block; flex: none; }
+  body:not(.app) header .icon-btn { padding: 4px 7px; flex: none; }
+  body:not(.app) #acctBtn { max-width: 96px; overflow: hidden; text-overflow: ellipsis; }
+
+  body:not(.app) #mnav { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; position: fixed; left: 0; right: 0; bottom: 0; z-index: 8;
+    padding: 5px 4px calc(5px + env(safe-area-inset-bottom)); background: var(--paper); border-top: 2px solid #000; }
+  #mnav button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 46px;
+    padding: 4px 0; background: none; border: 2px solid transparent; color: var(--grey); cursor: pointer; font: 700 9.5px var(--mono);
+    -webkit-tap-highlight-color: transparent; }
+  #mnav button svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: square; stroke-linejoin: miter; }
+  #mnav button.on { background: var(--lime); color: var(--on-accent); border-color: #000; box-shadow: 2px 2px 0 #000; }
+  #mnav button:active { transform: translate(1px, 1px); }
+  #mnav button:focus-visible { outline: 2px solid var(--lime); outline-offset: 1px; }
+  #mnav .badge { position: absolute; top: 1px; right: calc(50% - 22px); background: var(--pink); color: #fff; padding: 0 4px;
+    border: 1px solid #000; font: 700 9px var(--mono); font-style: normal; }
+
+  /* the price / favorites strip sits on top of the tab bar and scrolls sideways */
+  body:not(.app) footer { position: fixed; left: 0; right: 0; bottom: var(--mnav); z-index: 7; gap: 10px; padding: 6px 10px;
+    overflow-x: auto; scrollbar-width: none; border-top: 2px solid #000; }
+  body:not(.app) footer::-webkit-scrollbar { display: none; }
+  body:not(.app) footer > * { flex: none; }
+  body:not(.app) footer .spacer { display: none; }
+  body:not(.app) .fbtn.mob-only { display: inline-block; }
+  body:not(.app) main { padding: 12px 10px calc(var(--mnav) + 52px); }
+
+  /* nothing wider than the screen: tables scroll sideways inside themselves */
+  body:not(.app) main table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  body:not(.app) .toolbar { flex-wrap: wrap; }
+  body:not(.app) .toolbar input, body:not(.app) .toolbar select { max-width: 100%; }
+  body:not(.app) #wSearch { width: 100% !important; }
+  body:not(.app) #addBtn { display: none; }          /* it's the + Add in the header */
+  body:not(.app) .mg-head, body:not(.app) .coin-head { flex-wrap: wrap; row-gap: 4px; padding-left: 10px; padding-right: 10px; }
+  body:not(.app) #coinBar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 4px; }
+  body:not(.app) #coinBar > * { flex: none; }
+  body:not(.app) .heat-card { overflow-x: auto; }       /* the 24-hour grid scrolls inside its card */
+  /* Monitor's and Leaderboard's filters fold away behind the header's Filters button */
+  body:not(.app):not(.mfilt) #tab-monitor > .toolbar, body:not(.app):not(.mfilt) #tab-leaders > .toolbar { display: none; }
+  body:not(.app) #mhAct.on { background: var(--pink); color: #fff; }
+  body:not(.app) main td.empty { display: block; width: calc(100vw - 24px); position: sticky; left: 0; white-space: normal; }
+  body:not(.app) .drawer .head { flex-wrap: wrap; }
+  body:not(.app) #toasts { left: 10px; right: 10px; }
+  body:not(.app) .fpop, body:not(.app) .fpop.right { left: 10px; right: 10px; width: auto; max-height: 55vh; }
+}
 </style>
 </head>
 <body>
 <header id="hdr">
   <div class="brand"><img class="logo" src="/icon.png" alt="">Perp Desk</div>
+  <div class="mhead"><b id="mhTitle">Wallets</b><span id="mhSub"></span></div>
+  <button class="btn small primary" id="mhAct" hidden></button>
   <nav>
     <button data-tab="wallets" class="on">Wallets</button>
     <button data-tab="live">Live Trades <span class="badge" id="liveBadge" hidden>0</span></button>
@@ -682,7 +739,18 @@ tr.wgroup.fav b { color: #ffd400; }
   <div class="spacer"></div>
   <button class="fbtn" id="fColors" title="Colors of the pop-up alerts">🎨 Toast colors</button>
   <button class="fbtn" id="fHist" title="Every alert that popped up">🔔 Toast history <span class="badge" id="fHistN" hidden>0</span></button>
+  <button class="fbtn mob-only" data-proxy="toastBtn" title="Alerts on/off">🔔 Alerts</button>
+  <button class="fbtn mob-only" data-proxy="themeBtn" title="Theme">🎨 Theme</button>
 </footer>
+<div id="mnav" role="tablist" aria-label="Sections">
+  <button data-tab="wallets" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="14"/><path d="M3 10h18M16 15h2M6 6l9-3 2 3"/></svg><span>Wallets</span></button>
+  <button data-tab="live"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><span>Live</span><i class="badge" id="mLiveBadge" hidden>0</i></button>
+  <button data-tab="monitor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v4M6 15v6M12 6v3M12 17v4M18 2v4M18 13v4"/><rect x="4" y="7" width="4" height="8"/><rect x="10" y="9" width="4" height="8"/><rect x="16" y="6" width="4" height="7"/></svg><span>Monitor</span></button>
+  <button data-tab="leaders"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21v-7h6v7M9 21V8h6v13M15 21v-10h6v10M2 21h20M12 2.5l1 2 2 .3-1.5 1.4.4 2.1-1.9-1-1.9 1 .4-2.1L9 4.8l2-.3z"/></svg><span>Leaders</span></button>
+  <button data-tab="heat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22c4 0 7-3 7-7 0-4.5-3.5-6.5-4.5-11-2 1.8-3.2 4-3 6.5C10 9.5 9 8.3 9 6.5 6.2 8.5 5 11.5 5 15c0 4 3 7 7 7z"/></svg><span>Heatmap</span></button>
+  <button data-tab="flow"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h15M14 4l4 4-4 4M21 16H6M10 12l-4 4 4 4"/></svg><span>Flow</span></button>
+  <button data-tab="matrix"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18"/><path d="M12 3v18M3 12h18M6.5 6.5h2M15.5 15.5h2"/></svg><span>Matrix</span></button>
+</div>
 <div class="fpop" id="favPop"></div>
 <div class="fpop right" id="histPop"></div>
 <div class="fpop right" id="colorPop"></div>
@@ -931,7 +999,7 @@ const coinLink = (c, size) => `<span class="coin" data-coingo="${esc(c)}" title=
 
 // ---------- tabs ----------
 function showTab(name) {
-  tab = name; document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x.dataset.tab === name));
+  tab = name; document.querySelectorAll("nav button, #mnav button").forEach(x => x.classList.toggle("on", x.dataset.tab === name));
   document.querySelectorAll("main > section").forEach(s => s.hidden = s.id !== "tab-" + tab);
   if (tab === "live") { unseen = 0; $("#liveBadge").hidden = true; }
   if (tab === "leaders") loadLeaders();
@@ -942,7 +1010,7 @@ function showTab(name) {
   if (tab === "matrix") { renderMatrix(); loadMarkets().then(fillCoinList); loadMatrix(); }
   render();
 }
-document.querySelectorAll("nav button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+document.querySelectorAll("nav button, #mnav button").forEach(b => b.onclick = () => { showTab(b.dataset.tab); if (b.closest("#mnav")) scrollTo(0, 0); });
 
 // ---------- polling ----------
 async function refresh() {
@@ -965,7 +1033,50 @@ async function refresh() {
 }
 setInterval(refresh, 3000); refresh();
 
-function render() { if (!S) return; if (tab === "wallets") renderWallets(); if (tab === "live") renderLive(); if (tab === "monitor") renderMonitor(); }
+function render() { if (!S) return; if (tab === "wallets") renderWallets(); if (tab === "live") renderLive(); if (tab === "monitor") renderMonitor(); mobHead(); }
+
+// ---------- phone header: what this tab shows, plus its main action ----------
+const TAB_TITLE = {wallets: "Wallets", live: "Live Trades", monitor: "Monitor", leaders: "Leaderboard", heat: "Heatmap", flow: "Order Flow", matrix: "Matrix"};
+const TAB_SUB = {leaders: "Hyperliquid's top traders by style", heat: "When your traders trade, in your time",
+  flow: "Live buys vs sells, big trades and the tape", matrix: "Price, open interest, CVD and funding together"};
+function mobHead() {
+  let title = TAB_TITLE[tab] || "", sub = TAB_SUB[tab] || "", act = null;
+  if (S && tab === "wallets") {
+    const tv = S.wallets.reduce((s, w) => s + (w.value || 0), 0), tu = S.wallets.reduce((s, w) => s + (w.upnl || 0), 0);
+    sub = `${S.wallets.length} wallets · ${money(tv)} · PnL <span class="${cls(tu)}">${money(tu, 1)}</span>`;
+    act = ["+ Add", () => $("#addBtn").click()];
+  }
+  if (S && tab === "live") {
+    const e = S.events[S.events.length - 1];
+    sub = e ? `${S.events.length} trades · latest ${ago(e.t, S.now)} ago: ${esc(labelOf(e))} ${esc(e.kind.toLowerCase())} ${esc(e.coin)}` : "Waiting for your wallets to trade";
+  }
+  if (S && tab === "monitor") {
+    let n = 0; const coins = new Set();
+    S.wallets.forEach(w => Object.keys(w.positions).forEach(c => { n++; coins.add(c); }));
+    if (mCoin) {
+      const held = S.wallets.filter(w => w.positions[mCoin]).length;
+      title = mCoin; sub = `${held} wallet${held === 1 ? "" : "s"} holding ${esc(mCoin)}`;
+      act = ["All coins", () => { mCoin = ""; renderMonitor(); mobHead(); }];
+    } else sub = `${n} open positions in ${coins.size} coins`;
+  }
+  if (!act && (tab === "monitor" || tab === "leaders")) {
+    const open = document.body.classList.contains("mfilt");
+    act = [open ? "Done" : "Filters", () => { document.body.classList.toggle("mfilt"); mobHead(); }, open];
+  }
+  $("#mhTitle").textContent = title; $("#mhSub").innerHTML = sub;
+  const b = $("#mhAct"); b.hidden = !act; if (act) { b.textContent = act[0]; b.onclick = act[1]; } b.classList.toggle("on", !!(act && act[2]));
+  $("#mLiveBadge").textContent = $("#liveBadge").textContent; $("#mLiveBadge").hidden = $("#liveBadge").hidden;
+  document.querySelectorAll(".fbtn[data-proxy]").forEach(x => x.classList.toggle("on", $("#" + x.dataset.proxy).classList.contains("on")));
+}
+document.querySelectorAll(".fbtn[data-proxy]").forEach(x => x.onclick = () => { $("#" + x.dataset.proxy).click(); setTimeout(mobHead, 400); });
+// fixed header and bottom bars: tell the drawer, pop-ups and alerts where they end
+function webBars() {
+  if (document.body.classList.contains("app")) return;
+  const phone = matchMedia("(max-width: 760px)").matches;
+  document.documentElement.style.setProperty("--hdr", $("#hdr").offsetHeight + "px");
+  document.documentElement.style.setProperty("--ftr", (phone ? $("#ftr").offsetHeight + $("#mnav").offsetHeight : 0) + "px");
+}
+addEventListener("resize", webBars); setTimeout(webBars, 0); setTimeout(webBars, 1500);
 
 // ---------- wallets ----------
 const latestPos = w => Object.entries(w.positions).filter(([, p]) => p.opened).sort((a, b) => b[1].opened - a[1].opened)[0];
@@ -1048,7 +1159,7 @@ document.addEventListener("click", async e => {
   if (d.open) openWallet(d.open);
   if (d.copy) copy(d.copy);
   if (d.coingo) { mCoin = d.coingo; $("#mSearch").value = ""; $("#drawer").classList.remove("open"); showTab("monitor"); }
-  if (d.coinpick !== undefined) { mCoin = mCoin === d.coinpick ? "" : d.coinpick; renderMonitor(); }
+  if (d.coinpick !== undefined) { mCoin = mCoin === d.coinpick ? "" : d.coinpick; renderMonitor(); mobHead(); }
   if (d.mute) { const w = W(d.mute); await api("/api/wallets/mute", {address: d.mute, muted: !w.muted}); refresh(); }
   if (d.remove) { const w = W(d.remove); if (confirm(`Stop tracking ${w.label}?`)) { await api("/api/wallets/remove", {address: d.remove}); refresh(); } }
   if (d.track) { const n = prompt("Name for this trader", d.name || ("HL " + short(d.track))); if (n) { await api("/api/wallets/add", {address: d.track, label: n}); toast("Now tracking", n); loadLeaders(); refresh(); } }

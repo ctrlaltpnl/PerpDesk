@@ -1350,7 +1350,8 @@
   if (!LITE) addEventListener("DOMContentLoaded", () => {
     if (localStorage.getItem("pd.webNote") === "closed") return;
     const n = document.createElement("div");
-    n.style.cssText = "position:fixed;left:12px;bottom:12px;z-index:9999;max-width:420px;padding:10px 34px 10px 12px;border-radius:10px;" +
+    n.id = "webNote";
+    n.style.cssText = "position:fixed;left:12px;bottom:calc(var(--ftr,0px) + 12px);z-index:9999;max-width:min(420px,calc(100vw - 24px));padding:10px 34px 10px 12px;border-radius:10px;" +
       "background:var(--soft,#111);color:var(--ink,#ddd);border:1px solid var(--line,#333);font:12px/1.45 system-ui,sans-serif;box-shadow:0 8px 24px #0008";
     n.innerHTML = "<b>Perp Desk web.</b> Alerts only come while this tab is open. " +
       "For alerts around the clock, use the desktop app." +
