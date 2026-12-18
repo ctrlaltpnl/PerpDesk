@@ -34,14 +34,23 @@
     });
   }
   const get = (k, d) => (k in mem ? mem[k] : d);
-  function put(k, v) { mem[k] = v; dirty.add(k); clearTimeout(flushT); flushT = setTimeout(flush, 600); }
+  // what a signed-in account keeps (account.js saves these to the account whenever one changes)
+  const ACCOUNT_KEYS = ["wallets", "favorites", "nameStyles", "avatars", "muted", "config"];
+  function put(k, v) {
+    mem[k] = v; dirty.add(k); clearTimeout(flushT); flushT = setTimeout(flush, 600);
+    if (ACCOUNT_KEYS.includes(k) && !applying && window.PD_ACCOUNT) window.PD_ACCOUNT.changed();
+  }
+  let applying = false;
   function flush() {
-    if (!db || !dirty.size) return;
-    try {
-      const st = db.transaction("kv", "readwrite").objectStore("kv");
-      for (const k of dirty) st.put(mem[k], k);
-      dirty.clear();
-    } catch {}
+    if (!db || !dirty.size) return Promise.resolve();
+    return new Promise(res => {
+      try {
+        const tx = db.transaction("kv", "readwrite"), st = tx.objectStore("kv");
+        for (const k of dirty) st.put(mem[k], k);
+        dirty.clear();
+        tx.oncomplete = tx.onerror = tx.onabort = () => res();
+      } catch { res(); }
+    });
   }
   addEventListener("pagehide", () => { if (!LITE) mxSave(); flush(); });
 
@@ -272,6 +281,173 @@
     const matches = out.filter(x => (!want || (x.style || {}).style === want) && (!coin || ((x.coins || {})[coin] || 0) >= minShare));
     if (coin) matches.sort((a, b) => ((b.coins || {})[coin] || 0) - ((a.coins || {})[coin] || 0));
     return { loading: false, count: matches.length, shown: out.length, pending, rows: matches, fetched: lb.fetched, error: lb.error };
+  }
+
+  // ---------- traders from apps (pump.fun, fomo) ----------
+  // Same as server.py: apps tag their Hyperliquid orders with a builder address, and Hyperliquid publishes each
+  // app's trades once a day. pump.fun's address is Flowscan's label for it, fomo's is the one DefiLlama tracks.
+  // fomo has two addresses (the newer one carries most of its perps); "rev" renames saved days when the list changes.
+  const APPS = { pump: { name: "pump.fun", rev: "", builders: ["0x95985ed24b5d1047cd09c380c7d9cb7d6f2c22ae"] },
+                 fomo: { name: "fomo", rev: "2", builders: ["0x2a2b6b093a9813fbd8cddae800c3d17d46460d17", "0xb838e4d1c8bcf71fa8e63299d5aa3258c83d6adb"] } };
+  const APP_WINDOWS = { day: 1, week: 7, month: 30 };
+  const appMissing = {}, appViews = {}, appLoading = new Set();
+  let appError = "";
+  function lz4Frame(data) {          // Hyperliquid's daily files are LZ4 frames
+    let out = new Uint8Array(data.length * 5), o = 0, i = 0;
+    const need = n => { if (o + n > out.length) { const b = new Uint8Array(Math.max(out.length * 2, o + n)); b.set(out.subarray(0, o)); out = b; } };
+    const u32 = k => (data[k] | (data[k + 1] << 8) | (data[k + 2] << 16) | (data[k + 3] << 24)) >>> 0;
+    while (i < data.length) {
+      const magic = u32(i);
+      if (magic >= 0x184D2A50 && magic <= 0x184D2A5F) { i += 8 + u32(i + 4); continue; }
+      if (magic !== 0x184D2204) throw new Error("not an LZ4 file");
+      const flg = data[i + 4];
+      i += 7 + (flg & 8 ? 8 : 0) + (flg & 1 ? 4 : 0);
+      for (;;) {
+        let size = u32(i); i += 4;
+        if (!size) break;
+        const raw = size & 0x80000000; size &= 0x7fffffff;
+        const end = i + size;
+        if (raw) { need(size); out.set(data.subarray(i, end), o); o += size; }
+        else {
+          let j = i;
+          while (j < end) {
+            const tok = data[j++];
+            let lit = tok >> 4;
+            if (lit === 15) { let b; do { b = data[j++]; lit += b; } while (b === 255); }
+            need(lit); out.set(data.subarray(j, j + lit), o); o += lit; j += lit;
+            if (j >= end) break;
+            const off = data[j] | (data[j + 1] << 8); j += 2;
+            let ml = tok & 15;
+            if (ml === 15) { let b; do { b = data[j++]; ml += b; } while (b === 255); }
+            ml += 4; need(ml);
+            for (let s = o - off, k = 0; k < ml; k++) out[o++] = out[s + k];
+          }
+        }
+        i = end + (flg & 16 ? 4 : 0);
+      }
+      if (flg & 4) i += 4;
+    }
+    return out.subarray(0, o);
+  }
+  function summarizeAppDay(text) {
+    const lines = text.split("\n"), head = lines[0].split(","), col = n => head.indexOf(n);
+    const T = col("time"), U = col("user"), C = col("coin"), PX = col("px"), SZ = col("sz"), PNL = col("closed_pnl");
+    const users = {};
+    for (let k = 1; k < lines.length; k++) {
+      if (!lines[k]) continue;
+      const r = lines[k].split(","), a = r[U].toLowerCase(), vol = +r[PX] * +r[SZ], hr = r[T].slice(11, 13);
+      const u = users[a] || (users[a] = { v: 0, p: 0, n: 0, t: 0, c: {}, h: {} });
+      u.v += vol; u.p += +r[PNL] || 0; u.n++;
+      u.c[r[C]] = (u.c[r[C]] || 0) + vol;
+      u.h[hr] = (u.h[hr] || 0) + 1;
+      u.t = Math.max(u.t, Date.parse(r[T]) / 1000);
+    }
+    for (const u of Object.values(users)) {   // keep it small: it's saved in this browser
+      u.v = Math.round(u.v * 100) / 100; u.p = Math.round(u.p * 100) / 100;
+      u.c = Object.fromEntries(Object.entries(u.c).sort((x, y) => y[1] - x[1]).slice(0, 6).map(([c, v]) => [c, Math.round(v)]));
+    }
+    return users;
+  }
+  async function appDay(app, day) {
+    const key = `app:${app}${APPS[app].rev}:${day}`, saved = get(key);
+    if (saved) return saved;
+    if (now() - (appMissing[key] || 0) < 3600) return null;
+    let text = "";
+    for (const [n, builder] of APPS[app].builders.entries()) {
+      const r = await fetch(`https://stats-data.hyperliquid.xyz/Mainnet/builder_fills/${builder}/${day}.csv.lz4`);
+      if (r.status === 403 || r.status === 404) {
+        if (n === 0) { appMissing[key] = now(); return null; }   // the main address's day isn't out yet
+        continue;                                                 // a second address with no trades that day
+      }
+      if (!r.ok) throw new Error("Hyperliquid answered " + r.status);
+      const part = new TextDecoder().decode(lz4Frame(new Uint8Array(await r.arrayBuffer())));
+      text += !text ? part : part.slice(part.indexOf("\n") + 1);
+    }
+    const users = summarizeAppDay(text);
+    put(key, users);
+    return users;
+  }
+  const ymd = t => new Date(t * 1000).toISOString().slice(0, 10).replace(/-/g, "");
+  async function loadApp(app, days) {
+    const id = app + days;
+    if (appLoading.has(id)) return;
+    appLoading.add(id);
+    try {
+      const got = [], merged = {}, t = now();
+      for (let back = 1; back < days + 4 && got.length < days; back++) {   // today's file never exists yet
+        const day = ymd(t - back * 86400), users = await appDay(app, day);
+        if (!users) continue;
+        got.push(day);
+        for (const [a, u] of Object.entries(users)) {
+          const m = merged[a] || (merged[a] = { v: 0, p: 0, n: 0, t: 0, c: {}, h: {} });
+          m.v += u.v; m.p += u.p; m.n += u.n; m.t = Math.max(m.t, u.t);
+          for (const [k, v] of Object.entries(u.c)) m.c[k] = (m.c[k] || 0) + v;
+          for (const [k, v] of Object.entries(u.h)) m.h[k] = (m.h[k] || 0) + v;
+        }
+      }
+      appViews[id] = { users: merged, days: got, at: now() };
+      appError = "";
+      const keep = ymd(t - 40 * 86400);      // keep about 40 days
+      for (const k of Object.keys(mem)) if (k.startsWith("app:") && (k.split(":")[2] < keep || (k.startsWith("app:fomo:")))) { delete mem[k]; if (db) try { db.transaction("kv", "readwrite").objectStore("kv").delete(k); } catch {} }
+    } catch (e) { appError = String(e.message || e).slice(0, 200); }
+    finally { appLoading.delete(id); }
+  }
+  const acctValues = {}, acctQ = [], acctQueued = new Set();
+  let acctWake = null;
+  function queueAcct(a) {
+    if (acctQueued.has(a)) return;
+    acctQueued.add(a); acctQ.push(a);
+    if (acctWake) { acctWake(); acctWake = null; }
+  }
+  async function acctWorker() {
+    for (;;) {
+      if (!acctQ.length) await new Promise(r => (acctWake = r));
+      const a = acctQ.shift();
+      try { acctValues[a] = [(await readAccount(a))[0], now()]; } catch {}   // perps plus spot, like the Wallets tab
+      acctQueued.delete(a);
+      await sleep(500);
+    }
+  }
+  function appTradersQuery(q) {
+    const app = q.app || "";
+    if (!APPS[app]) return { error: "unknown app" };
+    // the website keeps 30 days at most (all of history is too much for a browser); All time is in the desktop app
+    const days = APP_WINDOWS[q.window] || (q.window === "allTime" ? 30 : 7), view = appViews[app + days];
+    const note = q.window === "allTime" ? "the website shows the last 30 days; All time is in the desktop app" : "";
+    if (!view || now() - view.at > 3 * 3600) loadApp(app, days);
+    if (!view) return { loading: true, rows: [], days, error: appError };
+    const minVol = +(q.minVolume || 0), minPnl = q.minPnl === "" || q.minPnl == null ? -1e15 : +q.minPnl, name = APPS[app].name;
+    let out = [];
+    for (const [a, u] of Object.entries(view.users)) {
+      if (u.v < minVol || u.p < minPnl) continue;
+      const av = acctValues[a];
+      out.push({ address: a, app: name, volume: u.v, pnl: u.p, trades: u.n, last: u.t, value: av ? av[0] : null, tracked: a in wallets, _u: u });
+    }
+    const key = { pnl: "pnl", trades: "trades", last: "last", value: "value" }[q.sort] || "volume";
+    out.sort((x, y) => (y[key] ?? -1e18) - (x[key] ?? -1e18));
+    const coin = q.coin || "", want = q.style || "", minShare = +(q.minShare || 0.2), limit = +(q.limit || 200);
+    let pending = 0;
+    const rows = [];
+    for (const x of out) {
+      const u = x._u; delete x._u;
+      const tot = Object.values(u.c).reduce((s, v) => s + v, 0) || 1;
+      x.coins = Object.fromEntries(Object.entries(u.c).sort((p, r) => r[1] - p[1]).map(([c, v]) => [c, v / tot]));
+      if (coin && (x.coins[coin] || 0) < minShare) continue;
+      x.hours = Array.from({ length: 24 }, (_, h) => u.h[String(h).padStart(2, "0")] || 0);
+      const st = styles[x.address];
+      x.style = st ? Object.fromEntries(Object.entries(st).filter(([k]) => k !== "heat" && k !== "coins")) : null;
+      if (want && (x.style || {}).style !== want) { if (!st && pending < 60) { pending++; queueStyle(x.address); } continue; }
+      rows.push(x);
+      if (rows.length >= limit) break;
+    }
+    for (const x of rows.slice(0, 60)) {      // styles and account values for the top of the list (Hyperliquid's rate limit)
+      if (!x.style) { pending++; queueStyle(x.address); }
+      const av = acctValues[x.address];
+      if (!av || now() - av[1] > 600) queueAcct(x.address);
+    }
+    if (coin) rows.sort((x, y) => (y.coins[coin] || 0) - (x.coins[coin] || 0));
+    lbLast = rows.map(x => x.address);
+    return { loading: false, count: rows.length, traders: Object.keys(view.users).length, days: view.days, note, pending, rows, fetched: view.at, error: appError };
   }
 
   // ---------- trading style, hours and coin mix ----------
@@ -568,6 +744,114 @@
       await sleep(60000);
     }
   }
+  // Everyone who traded through pump.fun or fomo in the last 7 days, whatever their size, for the liquidation map (as in
+  // server.py): one account per second in turns, never-read first (busiest first), then the longest-unread, with open
+  // positions counting 6x. Starts the first time Order Flow or the Matrix asks, so other visits don't download the lists.
+  const appSweep = { started: false, total: 0, read: 0 };
+  let appPos = {}, appVal = {}, appRead = {};
+  function appTradersAll() {
+    const vols = {};
+    for (const app of Object.keys(APPS)) for (const [a, u] of Object.entries((appViews[app + 7] || {}).users || {})) vols[a] = (vols[a] || 0) + u.v;
+    return vols;
+  }
+  async function appSweepWorker() {
+    const saved = get("appPositions", {});
+    appPos = saved.pos || {}; appVal = saved.value || {}; appRead = saved.read || {};
+    for (;;) {
+      for (const app of Object.keys(APPS)) { const v = appViews[app + 7]; if (!v || now() - v.at > 3 * 3600) await loadApp(app, 7); }
+      const vols = appTradersAll();
+      const cand = Object.keys(vols).filter(a => !(a in whales.pos) && !(a in wallets));
+      appSweep.total = cand.length;
+      appSweep.read = cand.filter(a => a in appRead).length;
+      if (!cand.length) { await sleep(60000); continue; }
+      const t = now(), prio = a => !(a in appRead) ? 1e12 + vols[a] : (t - appRead[a]) * (a in appPos ? 6 : 1);
+      for (const a of cand.sort((x, y) => prio(y) - prio(x)).slice(0, 200)) {
+        try {
+          const st = await post({ type: "clearinghouseState", user: a }, 1), pos = {};
+          for (const ap of st.assetPositions || []) {
+            const p = ap.position, sz = +p.szi;
+            if (sz) pos[p.coin] = [sz > 0 ? 1 : -1, Math.abs(+p.positionValue), p.liquidationPx ? +p.liquidationPx : null];
+          }
+          if (Object.keys(pos).length) appPos[a] = pos; else delete appPos[a];
+          appVal[a] = +((st.marginSummary || {}).accountValue || 0);
+          if (!(a in appRead)) appSweep.read++;
+          appRead[a] = now();
+        } catch { await sleep(10000); }
+        await sleep(1000);
+      }
+      const keep = new Set(cand);
+      for (const d of [appPos, appVal, appRead]) for (const a of Object.keys(d)) if (!keep.has(a)) delete d[a];
+      appSweep.read = cand.filter(a => a in appRead).length;
+      put("appPositions", { pos: appPos, value: appVal, read: appRead });
+    }
+  }
+  // Ourbit: which Hyperliquid coin is which Ourbit future (same as server.py's ourbit_map; Ourbit's list comes through
+  // the site's /ourbit-api rewrite because Ourbit doesn't allow other sites to read it)
+  const OURBIT_ALIAS = { GOLD: ["XAU", "XAUT"], SP500: ["SPX500", "SPX"], PLATINUM: ["XPT"], PALLADIUM: ["XPD"],
+    PUMP: ["PUMPFUN"], TRUMP: ["TRUMPSOL", "TRUMPOFFICIAL"], NEIRO: ["NEIROCTO"], CL: ["WTI", "USOIL"] };
+  const ourbit = { at: 0, map: {} };
+  async function ourbitMap() {
+    if (now() - ourbit.at < 3600) return ourbit.map;
+    try {
+      const get = async p => (await (await fetch("/ourbit-api/" + p)).json()).data;
+      const [markets, contracts, tickers] = await Promise.all([allMarkets(), get("detail"), get("ticker")]);
+      const price = Object.fromEntries(tickers.map(t => [t.symbol, t.lastPrice])), byBase = {};
+      for (const c of contracts) if (c.settleCoin === "USDT" && c.quoteCoin === "USDT" && !c.isHidden && c.state === 0)
+        (byBase[String(c.baseCoin || "").toUpperCase()] ||= []).push(c.symbol);
+      const out = {};
+      for (const m of markets) {
+        let name = m.coin.split(":").pop(), k = 1;
+        if (/^k[A-Z]/.test(name)) { name = name.slice(1); k = 1000; }
+        name = name.toUpperCase();
+        for (const base of [name, ...(OURBIT_ALIAS[name] || []), "1000" + name]) {
+          const mult = base.startsWith("1000") && base !== name ? 1000 : 1;
+          const sym = (byBase[base] || []).find(x => price[x] && m.px && (m.px / k) / (price[x] / mult) > 0.8 && (m.px / k) / (price[x] / mult) < 1.25);
+          if (sym) { out[m.coin] = sym; break; }
+        }
+      }
+      Object.assign(ourbit, { at: now(), map: out });
+    } catch { ourbit.at = now() - 3000; }
+    return ourbit.map;
+  }
+  // find whoever holds a position like the one on a share card (same as server.py's find_position)
+  async function findPosition(q) {
+    startAppSweep();
+    const coin = (q.coin || "").trim(), side = (q.side || "LONG").toUpperCase() === "LONG" ? 1 : -1;
+    const size = +(q.size || 0), cardPx = +(q.price || 0), lev = +(q.lev || 0);
+    if (!coin || !(size > 0)) return { error: "Fill in the coin and the size." };
+    let mid = null;
+    try { mid = +((await allMids())[coin] || 0) || null; } catch {}
+    const want = mid && cardPx ? size * mid / cardPx : size, norm = c => c.split(":").pop().toUpperCase(), known = {};
+    for (const book of [whales.pos, appPos]) for (const [a, ps] of Object.entries(book))
+      for (const [c, p] of Object.entries(ps)) if (norm(c) === norm(coin) && p[0] === side) known[a] = p[1];
+    for (const a of Object.keys(wallets)) for (const [c, p] of Object.entries((snapshots[a] || {}).positions || {}))
+      if (norm(c) === norm(coin) && (p.side === "LONG" ? 1 : -1) === side) known[a] = p.value;
+    const near = Object.keys(known).sort((a, b) => Math.abs(known[a] - want) - Math.abs(known[b] - want)).slice(0, 8)
+      .filter(a => Math.abs(known[a] - want) / want < 0.35);
+    const tags = {};
+    for (const [app, info] of Object.entries(APPS)) for (const a of Object.keys((appViews[app + 7] || {}).users || {})) (tags[a] ||= []).push(info.name);
+    const rows = [];
+    for (const a of near) {
+      let st; try { st = await post({ type: "clearinghouseState", user: a }, 1); } catch { continue; }
+      for (const ap of st.assetPositions || []) {
+        const p = ap.position, szi = +p.szi;
+        if (norm(p.coin) !== norm(coin) || !szi || (szi > 0) !== (side > 0)) continue;
+        const val = Math.abs(+p.positionValue), l = (p.leverage || {}).value;
+        const off = cardPx ? Math.abs(Math.abs(szi) - size / cardPx) / (size / cardPx) : Math.abs(val - want) / want;
+        rows.push({ address: a, coin: p.coin, apps: tags[a] || [], tracked: a in wallets, value: val, size: Math.abs(szi), entry: +p.entryPx,
+                    lev: l, levType: (p.leverage || {}).type, off, levMatch: !!(lev && l && Math.abs(l - lev) < 0.5) });
+      }
+    }
+    rows.sort((x, y) => (lev ? (y.levMatch - x.levMatch) : 0) || x.off - y.off);
+    return { coin, want, searched: Object.keys(known).length, rows, appScan: { total: appSweep.total, read: appSweep.read } };
+  }
+  function startAppSweep() { if (!appSweep.started && !LITE) { appSweep.started = true; appSweepWorker(); } }
+  async function appTags() {
+    startAppSweep();
+    const apps = {};
+    for (const [app, info] of Object.entries(APPS)) apps[info.name] = Object.keys((appViews[app + 7] || {}).users || {});
+    return { apps, ready: Object.keys(APPS).every(app => appViews[app + 7]) };
+  }
 
   const mxCache = {};
   async function cached(key, ttl, fn) {
@@ -659,6 +943,7 @@
     // liquidation map from the positions we can see: $1M+ accounts plus your tracked wallets
     const pos = [];
     for (const ps of Object.values(whales.pos)) { const p = ps[c]; if (p) pos.push([p[0], p[1], p[2], true]); }
+    for (const [a, ps] of Object.entries(appPos)) { const p = ps[c]; if (p && !(a in whales.pos) && !(a in wallets)) pos.push([p[0], p[1], p[2], (appVal[a] || 0) >= WHALE_MIN]); }
     let tLong = 0, tShort = 0;
     for (const a of Object.keys(wallets)) {
       const s = snapshots[a];
@@ -718,6 +1003,7 @@
     return { window: win, coins: mx.coins.slice(), rows,
       table: MX_ROWS.map(({ id, name, need, lean, leanText, meaning }) => ({ id, name, need, lean, leanText, meaning })),
       whaleScan: { done: whales.done, total: whales.total, sweepDone: whales.sweepDone, accounts: Object.keys(whales.pos).length },
+      appScan: { total: appSweep.total, read: appSweep.read, accounts: Object.keys(appPos).length },
       feed: { live: mx.wsLive, error: mx.wsError }, now: now() };
   }
 
@@ -749,6 +1035,75 @@
   const SOUND_EXT = [".mp3", ".wav", ".ogg", ".m4a"];
   const soundList = () => Object.keys(sounds).sort();
 
+  // A backup holds the whole wallet list: names, pictures, favorites, name colors and muted wallets.
+  // The desktop app's backup script writes the same shape, so both import here.
+  function backup() {
+    const own = obj => Object.fromEntries(Object.entries(obj).filter(([a]) => a in wallets));
+    return { perpDesk: "backup", version: 1, wallets, favorites: [...favorites], nameStyles: own(nameStyles),
+      avatars: own(avatars), muted: [...muted] };
+  }
+  function restore(data) {
+    if (!data || data.perpDesk !== "backup" || typeof data.wallets !== "object")
+      throw Object.assign(new Error("That file isn't a Perp Desk backup."), { code: 400 });
+    let n = 0;
+    for (const [a, l] of Object.entries(data.wallets)) {
+      const addr = a.toLowerCase();
+      if (!/^0x[0-9a-f]{40}$/.test(addr)) continue;
+      wallets[addr] = String(l || "").trim().slice(0, 60) || addr.slice(0, 8);
+      n++;
+    }
+    for (const a of data.favorites || []) if (a.toLowerCase() in wallets) favorites.add(a.toLowerCase());
+    for (const a of data.muted || []) if (a.toLowerCase() in wallets) muted.add(a.toLowerCase());
+    for (const [a, s] of Object.entries(data.nameStyles || {})) {
+      const style = {};
+      if (s && NAME_COLOR_RE.test(s.color || "")) style.color = s.color;
+      if (s && s.effect === "rainbow") style.effect = "rainbow";
+      if (a.toLowerCase() in wallets && Object.keys(style).length) nameStyles[a.toLowerCase()] = style;
+    }
+    for (const [a, img] of Object.entries(data.avatars || {})) {
+      const ok = typeof img === "string" && (/^data:image\/(png|jpeg|jpg|gif|webp);base64,/.test(img) && img.length <= 4100000
+        || /^https:\/\/i\.pinimg\.com\//.test(img));
+      if (ok && a.toLowerCase() in wallets) avatars[a.toLowerCase()] = img;
+    }
+    put("favorites", [...favorites]); put("muted", [...muted]); put("nameStyles", nameStyles); put("avatars", avatars);
+    return n;
+  }
+
+  // ---------- accounts (account.js) ----------
+  // Everything is changed in place, so the background loops keep seeing the same objects.
+  function clearAccountData() {
+    for (const a of Object.keys(wallets)) delete wallets[a];
+    for (const o of [nameStyles, avatars]) for (const a of Object.keys(o)) delete o[a];
+    favorites.clear(); muted.clear();
+  }
+  const accountApi = {
+    snapshot: () => ({ ...backup(), config: get("config", {}) }),
+    // replace: this browser takes the account's copy. merge: the account's copy is added to what's here (the account wins on names).
+    apply(data, mode) {
+      applying = true;
+      try {
+        if (mode === "replace") clearAccountData();
+        if (data && data.perpDesk === "backup") restore(data);
+        if (data && data.config && typeof data.config === "object")
+          put("config", mode === "replace" ? data.config : Object.assign(get("config", {}), data.config));
+        saveWallets(); flush();
+      } finally { applying = false; }
+      kickPoll();
+    },
+    // signing out leaves nothing of the account in this browser
+    async wipe() {
+      applying = true;
+      try {
+        clearAccountData();
+        events.length = 0;
+        saveWallets(); put("nameStyles", nameStyles); put("avatars", avatars); put("config", {});
+        put("favorites", []); put("muted", []); put("events", []);
+      } finally { applying = false; }
+      clearTimeout(flushT);
+      await flush();
+    },
+  };
+
   async function handleGet(path, q) {
     switch (path) {
       case "/api/state": return statePayload();
@@ -760,6 +1115,7 @@
         const s = snapshots[addr] || {};
         return { address: addr, label: wallets[addr] || "", value: s.value, positions: positionsWithOpens(s), fills };
       }
+      case "/api/ourbit-map": return { map: await ourbitMap() };
       case "/api/markets": {
         const [, order] = coinGroups();
         return { markets: await allMarkets(), groups: order.concat([BUILDER_GROUP, "Other"].filter(g => !order.includes(g))) };
@@ -788,15 +1144,29 @@
         if (!["1m", "5m", "15m", "1h", "4h", "1d"].includes(iv)) throw Object.assign(new Error("bad interval"), { code: 400 });
         return post({ type: "candleSnapshot", req: { coin: q.coin || "", interval: iv, startTime: Math.floor(+q.start), endTime: Math.floor(+q.end) } });
       }
-      case "/api/trade-fills": {
-        const fills = await post({ type: "userFillsByTime", user: (q.address || "").toLowerCase(), startTime: Math.floor(+q.start) });
-        return fills.filter(f => f.coin === q.coin);
+      case "/api/trade-fills": {      // newest first, then older pages back to start (same as server.py)
+        const start = Math.floor(+q.start), user = (q.address || "").toLowerCase();
+        let fills = await post({ type: "userFills", user });
+        if (fills.length >= 2000 && fills[fills.length - 1].time > start) {
+          let s0 = start; const stop = fills[fills.length - 1].time - 1;
+          for (let i = 0; i < 4; i++) {
+            let page; try { page = await post({ type: "userFillsByTime", user, startTime: s0, endTime: stop }); } catch { break; }
+            fills = fills.concat(page);
+            if (page.length < 2000) break;
+            s0 = page[page.length - 1].time + 1;
+          }
+        }
+        const seen = new Set();
+        return fills.filter(f => f.coin === q.coin && f.time >= start && !seen.has(f.tid) && seen.add(f.tid)).sort((a, b) => a.time - b.time);
       }
       case "/api/avatar-catalog": return avatarCatalog(q.refresh === "1");
       case "/api/leaderboard": return leaderboardQuery(q);
-      case "/api/matrix": return matrixView(+(q.window || 240));
+      case "/api/app-traders": return appTradersQuery(q);
+      case "/api/app-tags": return appTags();
+      case "/api/find-position": return findPosition(q);
+      case "/api/matrix": startAppSweep(); return matrixView(+(q.window || 240));
       case "/api/info": return { localUrl: location.origin, remoteUrl: "" };
-      case "/api/export": return new Response(Object.entries(wallets).map(([a, l]) => `${a} ${l}`).join("\n"), { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+      case "/api/export": return new Response(JSON.stringify(backup()), { headers: { "Content-Type": "text/plain; charset=utf-8" } });
     }
     throw Object.assign(new Error("not found"), { code: 404 });
   }
@@ -869,7 +1239,15 @@
         put("muted", [...muted]);
         return { ok: true };
       case "/api/import": {
-        const added = parseWalletLines(b.text);
+        const text = String(b.text || "").trim();
+        if (text.startsWith("{")) {
+          let data;
+          try { data = JSON.parse(text); } catch { throw Object.assign(new Error("That backup file is damaged. Export it again and retry."), { code: 400 }); }
+          const n = restore(data);
+          saveWallets(); kickPoll();
+          return { ok: true, added: n };
+        }
+        const added = parseWalletLines(text);
         Object.assign(wallets, added);
         saveWallets(); kickPoll();
         return { ok: true, added: Object.keys(added).length };
@@ -927,10 +1305,13 @@
     for (const st of Object.values(styles)) if (st.style && !st.trips && (st.holdMin || 0) < 1440) st.style = "";
     try { groupsRaw = await (await fetch("/coin-groups.json")).json(); } catch {}
     if (LITE) return;
+    // signed in: get the account's wallets before anything starts (a slow connection waits 8 s at most, then they arrive when ready)
+    if (window.PD_ACCOUNT) await Promise.race([window.PD_ACCOUNT.start(accountApi).catch(() => {}), sleep(8000)]);
     mxLoad();
     poller();
     loadLeaderboard();
     styleWorker();
+    acctWorker();
     allMarkets().catch(() => {});
     mxSampler(); mxTrades(); whaleWorker();
     for (const a of Object.keys(wallets)) {
@@ -970,7 +1351,7 @@
     const n = document.createElement("div");
     n.style.cssText = "position:fixed;left:12px;bottom:12px;z-index:9999;max-width:420px;padding:10px 34px 10px 12px;border-radius:10px;" +
       "background:var(--soft,#111);color:var(--ink,#ddd);border:1px solid var(--line,#333);font:12px/1.45 system-ui,sans-serif;box-shadow:0 8px 24px #0008";
-    n.innerHTML = "<b>Perp Desk web.</b> Your wallets are saved in this browser, and alerts only come while this tab is open. " +
+    n.innerHTML = "<b>Perp Desk web.</b> Alerts only come while this tab is open. " +
       "For alerts around the clock, use the desktop app." +
       '<button title="Close" style="position:absolute;right:8px;top:6px;border:0;background:none;color:inherit;font-size:16px;cursor:pointer">×</button>';
     n.querySelector("button").onclick = () => { localStorage.setItem("pd.webNote", "closed"); n.remove(); };

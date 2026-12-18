@@ -3,6 +3,8 @@
 // - Closing the window hides it to the tray; the tracker keeps running for alerts and your other devices.
 // - Tray menu "Stop Perp Desk and exit" shuts everything down.
 // - While it runs, a watchdog starts the tracker again if it stops answering.
+// - Ourbit panel: the page's "Trade on Ourbit" button opens Ourbit's own trading page in a panel on the right (a second
+//   WebView2; you sign in to Ourbit there and it stays signed in). Drag its left edge to resize it.
 // - No Windows title bar: the page's own header is the title bar (drag it, double-click it, and its
 //   minimize / maximize / close buttons talk to this window through WebView2 messages). F11 = full screen.
 // Build (C# 5, built-in compiler):
@@ -14,6 +16,7 @@ using System.Drawing;
 using System.IO;
 using System.Net;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
@@ -230,6 +233,14 @@ class MainForm : Form
     // its outer edges ask for resizing instead ("resize:<hit code>" messages, see below).
     const int Grip = 0;
     Microsoft.Web.WebView2.WinForms.WebView2 web;
+    Microsoft.Web.WebView2.Core.CoreWebView2Environment env;
+    // Ourbit panel
+    Microsoft.Web.WebView2.WinForms.WebView2 ob;
+    Panel obPane, obBar;
+    Splitter obSplit;
+    Label obTitle;
+    string obSym = "";
+    bool obReady, obStarting;
     NotifyIcon tray;
     Label status;
     bool exiting, toldAboutTray, fullscreen;
@@ -263,6 +274,7 @@ class MainForm : Form
         web.DefaultBackgroundColor = Color.FromArgb(11, 15, 23);
         web.Visible = false;
         Controls.Add(web);
+        BuildOurbitPanel();
         LoadThemeColors();   // last theme picked in the page, so the frame and start-up screen match it
 
         var menu = new ContextMenuStrip();
@@ -414,7 +426,7 @@ class MainForm : Form
             string data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PerpDesk", "WebView2");
             Microsoft.Web.WebView2.Core.CoreWebView2Environment.SetLoaderDllFolderPath(Path.Combine(Program.Dir, "app"));
             Program.Log("creating WebView2 environment");
-            var env = await Microsoft.Web.WebView2.Core.CoreWebView2Environment.CreateAsync(null, data);
+            env = await Microsoft.Web.WebView2.Core.CoreWebView2Environment.CreateAsync(null, data);
             Program.Log("initializing WebView2");
             await web.EnsureCoreWebView2Async(env);
             Program.Log("WebView2 ready, loading page");
@@ -440,6 +452,8 @@ class MainForm : Form
                 else if (msg.StartsWith("resize:")) ResizeFromEdge(msg.Substring(7));
                 else if (msg == "hello") SendState();
                 else if (msg.StartsWith("theme:")) ApplyThemeColors(msg.Substring(6), true);
+                else if (msg.StartsWith("ourbit:open:")) OpenOurbit(msg.Substring(12));
+                else if (msg == "ourbit:close") CloseOurbit();
             };
             web.CoreWebView2.Navigate(Program.Url);
             web.Visible = true;
@@ -450,6 +464,98 @@ class MainForm : Form
             Program.Log("WebView2 failed: " + ex);
             status.Text = "Couldn't open the app window (" + ex.Message + "). Use 'Open in browser' from the tray icon.";
         }
+    }
+
+    // ---- Ourbit panel ----
+    static readonly string OurbitFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PerpDesk", "ourbit.txt");
+
+    Button BarButton(string text, string tip, EventHandler click)
+    {
+        var b = new Button();
+        b.Text = text; b.Dock = DockStyle.Right; b.Width = text.Length > 2 ? 120 : 36;
+        b.FlatStyle = FlatStyle.Flat; b.FlatAppearance.BorderSize = 0; b.Cursor = Cursors.Hand;
+        b.Font = new Font("Segoe UI", 9.5f); b.TabStop = false;
+        b.Click += click;
+        new ToolTip().SetToolTip(b, tip);
+        return b;
+    }
+
+    void BuildOurbitPanel()
+    {
+        int width = 480;
+        try { if (File.Exists(OurbitFile)) width = Math.Max(320, int.Parse(File.ReadAllText(OurbitFile).Trim())); } catch { }
+        obPane = new Panel(); obPane.Dock = DockStyle.Right; obPane.Width = width; obPane.Visible = false;
+        obSplit = new Splitter(); obSplit.Dock = DockStyle.Right; obSplit.Width = 5; obSplit.MinSize = 320; obSplit.MinExtra = 420; obSplit.Visible = false;
+        obSplit.SplitterMoved += delegate
+        {
+            try { Directory.CreateDirectory(Path.GetDirectoryName(OurbitFile)); File.WriteAllText(OurbitFile, obPane.Width.ToString()); } catch { }
+        };
+        ob = new Microsoft.Web.WebView2.WinForms.WebView2(); ob.Dock = DockStyle.Fill;
+        obBar = new Panel(); obBar.Dock = DockStyle.Top; obBar.Height = 34;
+        obTitle = new Label(); obTitle.Dock = DockStyle.Fill; obTitle.TextAlign = ContentAlignment.MiddleLeft;
+        obTitle.Font = new Font("Segoe UI Semibold", 10f); obTitle.Padding = new Padding(10, 0, 0, 0); obTitle.Text = "Ourbit";
+        obBar.Controls.Add(obTitle);
+        obBar.Controls.Add(BarButton("Open in browser", "Open this page in your browser", delegate { if (obReady) Program.OpenUrl(ob.CoreWebView2.Source); }));
+        obBar.Controls.Add(BarButton("\u21BB", "Reload Ourbit", delegate { if (obReady) ob.CoreWebView2.Reload(); }));
+        obBar.Controls.Add(BarButton("\u2715", "Close the Ourbit panel", delegate { CloseOurbit(); }));
+        obPane.Controls.Add(ob);         // docking runs from the last control added: the bar goes on top, the page fills the rest
+        obPane.Controls.Add(obBar);
+        Controls.Add(obSplit);           // the panel sits at the right edge, the splitter just left of it, the page fills the rest
+        Controls.Add(obPane);
+    }
+
+    async void OpenOurbit(string sym)
+    {
+        if (!Regex.IsMatch(sym, "^[A-Z0-9]{1,24}_USDT$") || env == null) return;
+        string url = "https://futures.ourbit.com/exchange/" + sym.Replace("_", "");
+        obSym = sym;
+        obTitle.Text = "Ourbit  \u00B7  " + sym.Replace("_", "/") + " perpetual";
+        obPane.Visible = true; obSplit.Visible = true;
+        PostToPage("ourbit:open");
+        if (!obReady)
+        {
+            if (obStarting) return;
+            obStarting = true;
+            try
+            {
+                await ob.EnsureCoreWebView2Async(env);       // same profile as the main window: Ourbit stays signed in
+                ob.CoreWebView2.Settings.IsStatusBarEnabled = false;
+                ob.CoreWebView2.Settings.AreDevToolsEnabled = false;
+                // Ourbit's own links stay in the panel; anything else (sign-in with Google, etc.) gets its own pop-up window
+                ob.CoreWebView2.NewWindowRequested += delegate (object s, Microsoft.Web.WebView2.Core.CoreWebView2NewWindowRequestedEventArgs a)
+                {
+                    Uri u;
+                    if (Uri.TryCreate(a.Uri, UriKind.Absolute, out u) && (u.Host == "ourbit.com" || u.Host.EndsWith(".ourbit.com")))
+                    {
+                        a.Handled = true;
+                        ob.CoreWebView2.Navigate(a.Uri);
+                    }
+                };
+                obReady = true;
+            }
+            catch (Exception ex)
+            {
+                Program.Log("Ourbit panel failed: " + ex);
+                obTitle.Text = "Ourbit couldn't open (" + ex.Message + ")";
+                obStarting = false;
+                return;
+            }
+            obStarting = false;
+            ob.CoreWebView2.Navigate("https://futures.ourbit.com/exchange/" + obSym.Replace("_", ""));
+            return;
+        }
+        ob.CoreWebView2.Navigate(url);
+    }
+
+    void CloseOurbit()
+    {
+        obPane.Visible = false; obSplit.Visible = false;
+        PostToPage("ourbit:closed");
+    }
+
+    void PostToPage(string msg)
+    {
+        try { if (web.CoreWebView2 != null) web.CoreWebView2.PostWebMessageAsString(msg); } catch { }
     }
 
     void CopyRemoteLink()
@@ -514,6 +620,13 @@ class MainForm : Form
             Color bg = ColorTranslator.FromHtml(c[0]), paper = ColorTranslator.FromHtml(c[1]), grey = ColorTranslator.FromHtml(c[3]);
             Color accent = c.Length > 4 ? ColorTranslator.FromHtml(c[4]) : paper;
             BackColor = bg;                       // the thin resize frame blends into the page
+            if (obBar != null)
+            {
+                obBar.BackColor = paper; obTitle.ForeColor = ColorTranslator.FromHtml(c[2]);
+                foreach (Control b in obBar.Controls) if (b is Button) { b.BackColor = paper; b.ForeColor = grey; }
+                obSplit.BackColor = bg;
+                ob.DefaultBackgroundColor = bg;
+            }
             status.BackColor = bg;
             status.ForeColor = grey;
             web.DefaultBackgroundColor = bg;

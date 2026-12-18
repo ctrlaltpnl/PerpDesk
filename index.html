@@ -32,6 +32,39 @@ html, body { background: var(--bg); }
 body { margin: 0; color: var(--text); font: 500 13px/1.4 var(--sans); }
 button, input, select, textarea { font: inherit; color: inherit; }
 [hidden] { display: none !important; }
+.app-pill { display: inline-flex; align-items: center; gap: 4px; }
+.app-pill img { width: 14px; height: 14px; }
+.app-pill:has(img) { padding: 2px 4px; }
+.app-src-logo { width: 22px; height: 22px; align-self: center; }
+.mchart { position: relative; height: 240px; margin: 10px 0 4px; }
+.mkt-chart .mchart { height: 200px; margin-bottom: 0; }
+.ourbit-btn { margin-left: 10px; }
+.ourbit-btn.on { background: var(--lime); color: var(--on-accent, #000); border-color: var(--lime); }
+.mc-ivs { position: absolute; left: 6px; top: 4px; z-index: 4; display: flex; gap: 2px; opacity: .55; transition: opacity .15s; }
+.mchart:hover .mc-ivs, .mc-focus .mc-ivs { opacity: 1; }
+.mc-ivs button { font: 11px var(--mono, monospace); padding: 2px 6px; border: 1px solid var(--line); background: var(--paper); color: var(--grey); border-radius: 5px; cursor: pointer; }
+.mc-ivs button:hover { color: var(--ink); }
+.mc-ivs button.on { background: var(--lime); color: var(--on-accent, #000); border-color: var(--lime); }
+.mc-focus .mcf-body { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(0, 2.2fr); gap: 16px; margin-top: 12px; align-items: start; }
+.mc-focus .mcf-chart .mchart { height: max(440px, calc(100vh - 300px)); margin: 0; }
+.mc-focus .mcf-side { min-width: 0; overflow-x: auto; }
+.mc-focus .mcf-side .bar { margin-bottom: 10px; }
+.mcf-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; margin-top: 14px; font-size: 13px; }
+.mcf-stats div { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--rowline); padding-bottom: 4px; }
+@media (max-width: 780px) { .mc-focus .mcf-body { grid-template-columns: 1fr; } .mc-focus .mcf-chart { order: -1; } }
+.mkt-chart .coin-head { cursor: default; flex-wrap: wrap; row-gap: 4px; }
+.mc-note { position: absolute; inset: 0; display: grid; place-items: center; color: var(--grey); font-size: 12px; pointer-events: none; }
+.mc-note:empty { display: none; }
+.mc-bubs { position: absolute; left: 0; top: 0; right: 0; bottom: 0; overflow: hidden; pointer-events: none; z-index: 3; }
+.mc-bubs .bub { position: absolute; left: 0; top: 0; width: 30px; height: 30px; border-radius: 50%; padding: 2px; box-sizing: border-box;
+  cursor: pointer; pointer-events: auto; box-shadow: 0 1px 4px rgba(0,0,0,.5); transition: transform .08s linear; }
+.mc-bubs .bub.buy { background: var(--long); } .mc-bubs .bub.sell { background: var(--short); }
+.mc-bubs .bub:hover { z-index: 2; filter: brightness(1.15); }
+.mc-bubs .bub .av { width: 26px !important; height: 26px !important; border-radius: 50%; display: grid; place-items: center; object-fit: cover; }
+.fd-cards { display: flex; gap: 8px; margin: 8px 0; }
+.fd-cards img { width: calc(50% - 4px); border-radius: 8px; }
+.fd-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.fd-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
 :focus-visible { outline: 3px solid var(--pink); outline-offset: 2px; }
 ::selection { background: var(--lime); color: var(--on-accent); }
 
@@ -462,6 +495,7 @@ tr.wgroup.fav b { color: #ffd400; }
     <div class="toolbar">
       <input id="wSearch" placeholder="Search name or address" style="width:260px">
       <button class="btn primary" id="addBtn">+ Add wallet</button>
+      <button class="btn" data-find title="Find a fomo or pump.fun trader's wallet from a position they shared">🔎 Find account</button>
       <button class="btn" id="importBtn">Import</button>
       <button class="btn" id="exportBtn">Export</button>
       <label class="dim mchk" title="Sections by account size: Whales $1M+, $500K–$1M, $100K–$500K, $25K–$100K, $15K–$25K, $100–$15K"><input type="checkbox" id="wGroup" checked> Group by size</label>
@@ -518,6 +552,8 @@ tr.wgroup.fav b { color: #ffd400; }
         <option value="86400">Opened: last 24 hours</option><option value="259200">Opened: last 3 days</option><option value="604800">Opened: last 7 days</option>
         <option value="2592000">Opened: last 30 days</option><option value="7776000">Opened: last 90 days</option></select>
       <label class="dim mchk"><input type="checkbox" id="mEmpty" checked> Coins with no positions</label>
+      <label class="dim mchk" title="A chart in each coin's card, with your favorites' trades as bubbles"><input type="checkbox" id="mCharts"> Charts</label>
+      <select id="mChartIv" title="Time frame for every chart (each chart also has its own buttons)"><option value="1m">All: 1m</option><option value="5m">All: 5m</option><option value="15m">All: 15m</option><option value="1h">All: 1h</option><option value="4h">All: 4h</option><option value="1d">All: 1d</option></select>
       <button class="btn small" id="mCollapse">Collapse all</button><button class="btn small" id="mExpand">Expand all</button>
       <span class="dim" id="mInfo"></span>
     </div>
@@ -556,7 +592,7 @@ tr.wgroup.fav b { color: #ffd400; }
       <select id="fBig" title="Trades at least this big are marked as big">
         <option value="10000">Big trade ≥ $10K</option><option value="50000" selected>Big trade ≥ $50K</option><option value="100000">Big trade ≥ $100K</option>
         <option value="250000">Big trade ≥ $250K</option><option value="1000000">Big trade ≥ $1M</option></select>
-      <div class="chips" id="fTape"><span class="chip on" data-t="all">All trades</span><span class="chip" data-t="big">Big only</span><span class="chip" data-t="mine">Your wallets</span></div>
+      <div class="chips" id="fTape"><span class="chip on" data-t="all">All trades</span><span class="chip" data-t="big">Big only</span><span class="chip" data-t="mine">Your wallets</span><span class="chip" data-t="apps" title="Trades by anyone who traded through pump.fun or fomo in the last 7 days">pump.fun &amp; fomo</span></div>
       <span class="dim" id="fInfo"></span>
     </div>
     <div class="grid" id="fGrid"></div>
@@ -583,20 +619,31 @@ tr.wgroup.fav b { color: #ffd400; }
       minus taker sells, and funding is per hour. Hyperliquid publishes no OI or CVD history, so Perp Desk records them for these coins
       around the clock while it runs on your PC (kept 3 days); a new coin needs one full window before OI and CVD show.
       The liquidation map and whale lean use the positions of Hyperliquid's active $1M+ accounts (~1,150) plus your tracked wallets,
-      re-read one by one (a full pass takes about an hour, to stay within Hyperliquid's limits). Whales only vote with 5+ positions,
+      re-read one by one (a full pass takes about an hour, to stay within Hyperliquid's limits). The liquidation map also has every
+      pump.fun and fomo trader from the last 7 days, whatever their size, read one per second in turns (a few hours for everyone;
+      those holding positions are re-read 6x as often). They only count toward the whale lean if their account is $1M+. Whales only vote with 5+ positions,
       and a liquidation cluster needs $250K+ to count as a magnet. Signals, not advice.</p>
   </section>
 
   <!-- Leaderboard -->
   <section id="tab-leaders" hidden>
     <div class="toolbar">
+      <img id="lbSourceLogo" class="app-src-logo" alt="" hidden>
+      <select id="lbSource" autocomplete="off" title="Which traders to list. pump.fun and fomo: everyone who traded perps through that app, from Hyperliquid's daily list of the app's trades">
+        <option value="">All Hyperliquid</option><option value="pump">pump.fun traders</option><option value="fomo">fomo traders</option></select>
       <select id="lbWindow"><option value="day">24h</option><option value="week">7d</option><option value="month" selected>30d</option><option value="allTime">All time</option></select>
+      <span id="lbHlOnly" style="display:contents">
       <span class="dim">Account $</span>
       <input id="lbMinV" type="number" placeholder="min" value="500000" style="width:110px" title="Minimum account value">
       <span class="dim">to</span>
       <input id="lbMaxV" type="number" placeholder="max" value="1100000" style="width:110px" title="Maximum account value">
       <span class="dim">Started under $</span>
       <input id="lbMaxS" type="number" placeholder="any" value="250000" style="width:110px" title="Maximum estimated starting money">
+      </span>
+      <span id="lbAppOnly" style="display:none">
+      <span class="dim">Volume at least $</span>
+      <input id="apMinVol" type="number" placeholder="any" value="10000" style="width:100px" title="Minimum volume traded through the app in the chosen window">
+      </span>
       <span class="dim">PnL at least $</span>
       <input id="lbMinP" type="number" placeholder="any" value="0" style="width:100px" title="Minimum PnL in the chosen window">
       <select id="lbCoin" title="Only traders who put at least 20% of their trading into this coin"><option value="">All coins</option></select>
@@ -604,15 +651,22 @@ tr.wgroup.fav b { color: #ffd400; }
         <option value="">All styles</option><option value="scalper">Scalpers (under 1h)</option><option value="day">Day traders (1h–1d)</option>
         <option value="swing">Swing traders (1d–2w)</option><option value="position">Position traders (2w+)</option></select>
       <select id="lbSort"><option value="pnl">Sort: PnL</option><option value="roi">Sort: ROI</option><option value="growth">Sort: growth</option><option value="value">Sort: account</option><option value="volume">Sort: volume</option></select>
+      <select id="apSort" hidden><option value="volume">Sort: volume</option><option value="pnl">Sort: closed PnL</option><option value="trades">Sort: trades</option><option value="last">Sort: last trade</option><option value="value">Sort: account</option></select>
       <button class="btn primary" id="lbGo">Search</button>
       <button class="btn" id="lbRefresh" title="Download the latest leaderboard">Refresh data</button>
+      <button class="btn" data-find title="Find a fomo or pump.fun trader's wallet from a position they shared">🔎 Find account</button>
       <span class="dim" id="lbInfo"></span>
     </div>
     <div class="card"><table>
-      <thead><tr><th>#</th><th>Trader</th><th title="Median time they hold a position">Style</th><th title="What time of day they usually trade (your time, midnight to midnight)">Trades at</th><th title="Coins they trade most, by share of their volume (last 2,000 trades)">Trades most</th><th class="num">Account</th><th class="num">PnL</th><th class="num">ROI</th><th class="num">Volume</th><th class="num">Est. start</th><th class="num">Growth</th><th></th></tr></thead>
+      <thead id="lbHead"><tr><th>#</th><th>Trader</th><th title="Median time they hold a position">Style</th><th title="What time of day they usually trade (your time, midnight to midnight)">Trades at</th><th title="Coins they trade most, by share of their volume (last 2,000 trades)">Trades most</th><th class="num">Account</th><th class="num">PnL</th><th class="num">ROI</th><th class="num">Volume</th><th class="num">Est. start</th><th class="num">Growth</th><th></th></tr></thead>
       <tbody id="lbBody"></tbody>
     </table></div>
-    <p class="hint">Est. start = account value minus all-time PnL. Deposits and withdrawals make it rough.
+    <p class="hint" id="apHint" hidden>Everyone who traded perps through the app in the window, from Hyperliquid's daily list of that app's trades.
+      Volume, closed PnL, trades, coins and hours count only their trades through the app. The newest day appears about a day later.
+      All time goes back to each app's first day on Hyperliquid (pump.fun: Sep 25, 2026; fomo: spring 2025) and is kept for good on this PC.
+      Account is their whole Hyperliquid account right now, perps plus spot. The app addresses aren't published by pump.fun or fomo: these are the ones Flowscan and DefiLlama use.
+      Names and pictures aren't included. Pick your own when you track someone.</p>
+    <p class="hint" id="lbHint">Est. start = account value minus all-time PnL. Deposits and withdrawals make it rough.
       Style = how long they usually hold a position, from their last 2,000 trades. Worked out in the background at about 10 seconds per trader (Hyperliquid's limit), then saved for 3 days.</p>
   </section>
 </main>
@@ -1271,6 +1325,222 @@ $("#mGroups").addEventListener("click", e => {
 });
 $("#mCollapse").onclick = () => { collapsedGroups = new Set(mGroups.length ? mGroups : []); saveSet("pd.cgroups", collapsedGroups); renderMonitor(); };
 $("#mExpand").onclick = () => { collapsedGroups.clear(); collapsedCoins.clear(); saveSet("pd.cgroups", collapsedGroups); saveSet("pd.ccoins", collapsedCoins); renderMonitor(); };
+// ---------- Monitor charts: candles for each coin, with your favorites' trades on them as bubbles (their pictures) ----------
+// TradingView's Lightweight Charts (the same library as the See trade chart). A chart is only made once its card scrolls
+// into view, and its candles stay live over Hyperliquid's websocket while it's on screen. Bubbles: each favorite wallet
+// that holds the coin, at the candle and average price of their buys (green ring) and sells (red ring); the dashed line is
+// their entry. Click a bubble to open that wallet.
+const LWC_SRC = "https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js";
+const MC_IV = {"1m": 60, "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400}, MC_BARS = 300, MC_TZ = -new Date().getTimezoneOffset() * 60;
+let mcOn = true, mcIv = "15m", mcIvs = {};          // default time frame, and each coin's own pick
+try { mcOn = localStorage.getItem("pd.mcharts") !== "0"; const v = localStorage.getItem("pd.mchartIv"); if (MC_IV[v]) mcIv = v;
+  mcIvs = JSON.parse(localStorage.getItem("pd.mchartIvs") || "{}") || {}; } catch {}
+const mcIvOf = c => MC_IV[mcIvs[c]] ? mcIvs[c] : mcIv;
+function mcSetIv(mc, iv) {      // one chart's time frame (its buttons)
+  if (iv === mcIv) delete mcIvs[mc.coin]; else mcIvs[mc.coin] = iv;
+  try { localStorage.setItem("pd.mchartIvs", JSON.stringify(mcIvs)); } catch {}
+  mcIvButtons(mc);
+  if (!mc.series) return;
+  mcSub(mc, false); mc.sec = 0;
+  mcQueued(() => mc.series && mcLoad(mc)).then(() => { mc.fillsAt = 0; if (mc.series) mcFills(mc); if (mc.visible) mcSub(mc, true); });
+}
+const mcIvButtons = mc => mc.el.querySelectorAll(".mc-ivs button").forEach(b => b.classList.toggle("on", b.dataset.iv === mcIvOf(mc.coin)));
+$("#mCharts").checked = mcOn; $("#mChartIv").value = mcIv; $("#mChartIv").disabled = !mcOn;
+$("#mCharts").onchange = () => { mcOn = $("#mCharts").checked; $("#mChartIv").disabled = !mcOn;
+  try { localStorage.setItem("pd.mcharts", mcOn ? "1" : "0"); } catch {} renderMonitor(); };
+$("#mChartIv").onchange = () => { mcIv = $("#mChartIv").value; mcIvs = {};   // every chart, including ones given their own
+  try { localStorage.setItem("pd.mchartIv", mcIv); localStorage.setItem("pd.mchartIvs", "{}"); } catch {}
+  for (const mc of Object.values(monCharts)) mcIvButtons(mc);
+  for (const mc of Object.values(monCharts)) if (mc.series) { mcSub(mc, false);
+    mcQueued(() => mc.series && mcLoad(mc)).then(() => { mc.fillsAt = 0; if (mc.series) mcFills(mc); if (mc.visible) mcSub(mc, true); }); } };
+const monCharts = {};          // coin -> {el, chart, series, iv, sec, first, last, fills, bubs, lines, visible}
+let lwcLoading = null, mcObs = null;
+const loadLwc = () => lwcLoading ||= new Promise((res, rej) => {
+  if (window.LightweightCharts) return res();
+  const sc = document.createElement("script"); sc.src = LWC_SRC; sc.onload = res;
+  sc.onerror = () => { lwcLoading = null; rej(new Error("The chart library didn't load.")); }; document.head.append(sc);
+});
+const mcColors = () => { const st = getComputedStyle(document.documentElement), v = n => st.getPropertyValue(n).trim();
+  return {grey: v("--grey"), paper: v("--paper"), soft: v("--soft"), long: v("--long"), short: v("--short")}; };
+const mcTheme = c => ({layout: {background: {type: "solid", color: "rgba(0,0,0,0)"}, textColor: c.grey, fontFamily: "JetBrains Mono, Consolas, monospace", fontSize: 10},
+  grid: {vertLines: {visible: false}, horzLines: {color: c.soft}}});
+function mountMonCharts() {
+  if (!mcOn) { Object.keys(monCharts).forEach(mcDrop); return; }
+  // a chart is built once its card has been on screen for a moment (scrolling past doesn't load it), and cleared 30 s
+  // after it leaves the screen, so hundreds of coins stay light
+  mcObs ||= new IntersectionObserver(es => es.forEach(e => { const mc = monCharts[e.target.dataset.coin]; if (!mc) return;
+    mc.visible = e.isIntersecting; clearTimeout(mc.showT); clearTimeout(mc.hideT);
+    if (mc.visible) mc.showT = setTimeout(() => mc.visible && mcStart(mc), mc.chart ? 0 : 250);
+    else { mcSub(mc, false); mc.hideT = setTimeout(() => !mc.visible && mcClear(mc), 30000); } }), {rootMargin: "100px"});
+  const seen = new Set();
+  document.querySelectorAll("#mGroups [data-mchart]").forEach(slot => {
+    const c = slot.dataset.mchart; seen.add(c);
+    let mc = monCharts[c];
+    if (!mc) {
+      const el = document.createElement("div"); el.className = "mchart"; el.dataset.coin = c;
+      el.innerHTML = '<div class="mc-note">Loading chart…</div><div class="mc-bubs"></div><div class="mc-ivs">' +
+        Object.keys(MC_IV).map(k => `<button type="button" data-iv="${k}">${k}</button>`).join("") + "</div>";
+      el.querySelector(".mc-ivs").onclick = e => { const b = e.target.closest("[data-iv]"); if (b) mcSetIv(monCharts[c], b.dataset.iv); };
+      el.addEventListener("pointermove", () => mcPlace(mc)); el.addEventListener("wheel", () => mcPlace(mc), {passive: true});
+      new ResizeObserver(() => mcPlace(mc)).observe(el);
+      mc = monCharts[c] = {coin: c, el}; mcObs.observe(el); mcIvButtons(mc);
+    }
+    slot.replaceWith(mc.el);
+  });
+  Object.keys(monCharts).filter(c => !seen.has(c)).forEach(mcDrop);
+  seen.forEach(c => mcBubbles(monCharts[c]));      // favorites or their positions may have changed
+}
+function mcDrop(c) {
+  const mc = monCharts[c]; if (!mc) return;
+  clearTimeout(mc.showT); clearTimeout(mc.hideT);
+  mcSub(mc, false); mcObs && mcObs.unobserve(mc.el); if (mc.chart) mc.chart.remove(); delete monCharts[c];
+}
+function mcClear(mc) {        // off screen for a while: let the chart go (it's rebuilt when scrolled back to)
+  if (!mc.chart) return;
+  mcSub(mc, false); mc.chart.remove();
+  Object.assign(mc, {chart: null, series: null, lines: [], bubs: [], sec: 0, sig: null, fillsAt: 0});
+  mc.el.querySelector(".mc-bubs").innerHTML = ""; mc.el.querySelector(".mc-note").textContent = "Loading chart…";
+}
+// candles load one chart at a time, so scrolling through many coins never floods Hyperliquid
+let mcQueue = Promise.resolve();
+const mcQueued = fn => (mcQueue = mcQueue.then(fn, fn).then(() => new Promise(r => setTimeout(r, 150)))).catch(() => {});
+async function mcStart(mc) {
+  if (!mc.chart) {
+    if (mc.starting) return; mc.starting = true;
+    try { await loadLwc(); } catch (e) { mc.el.querySelector(".mc-note").textContent = e.message; mc.starting = false; return; }
+    await mcQueued(() => mcBuild(mc));
+    mc.starting = false;
+    if (!mc.chart) return;
+  } else {
+    const c = mcColors(), th = JSON.stringify(c);   // a new theme: recolor
+    if (th !== mc.theme) { mc.theme = th; mc.chart.applyOptions(mcTheme(c)); mc.series.applyOptions({upColor: c.long, downColor: c.short, wickUpColor: c.long, wickDownColor: c.short}); mc.sig = null; mcBubbles(mc); }
+  }
+  if (mc.visible) mcSub(mc, true);
+  if (Date.now() - (mc.fillsAt || 0) > 120e3) mcFills(mc);
+}
+async function mcBuild(mc) {
+    if (!monCharts[mc.coin] || !mc.visible || mc.chart) return;     // dropped or scrolled away while waiting
+    const c = mcColors();
+    mc.theme = JSON.stringify(c);
+    mc.chart = LightweightCharts.createChart(mc.el, Object.assign({autoSize: true, crosshair: {mode: 0},
+      rightPriceScale: {borderVisible: false}, timeScale: {borderVisible: false, timeVisible: true, secondsVisible: false, rightOffset: 4},
+      handleScroll: {mouseWheel: false, pressedMouseMove: true}, handleScale: {mouseWheel: false, pinch: true, axisPressedMouseMove: true}}, mcTheme(c)));
+    mc.series = mc.chart.addCandlestickSeries({upColor: c.long, downColor: c.short, borderVisible: false, wickUpColor: c.long, wickDownColor: c.short});
+    mc.chart.timeScale().subscribeVisibleLogicalRangeChange(() => mcPlace(mc));
+    await mcLoad(mc);
+}
+async function mcLoad(mc) {
+  if (!mc.series) return;
+  const iv = mcIvOf(mc.coin), sec = MC_IV[iv], end = Date.now();
+  const rows = await api(`/api/candles?coin=${encodeURIComponent(mc.coin)}&interval=${iv}&start=${end - sec * 1000 * MC_BARS}&end=${end}`).catch(() => null);
+  const note = mc.el.querySelector(".mc-note");
+  if (!mc.series) return;                           // cleared while loading
+  if (!Array.isArray(rows)) {                       // Hyperliquid busy (too many requests): try again shortly
+    note.textContent = "Hyperliquid is busy, trying again…";
+    setTimeout(() => { if (mc.series && mc.visible) mcQueued(() => mc.series && !mc.sec && mcLoad(mc)).then(() => { if (mc.visible) mcSub(mc, true); }); }, 8000);
+    return;
+  }
+  if (!rows.length) { note.textContent = "No candles from Hyperliquid for this coin."; return; }
+  const data = rows.map(r => ({time: r.t / 1000 + MC_TZ, open: +r.o, high: +r.h, low: +r.l, close: +r.c}));
+  const last = data[data.length - 1].close, prec = last >= 1000 ? 1 : last >= 10 ? 2 : last >= 1 ? 4 : last >= 0.01 ? 5 : 7;
+  mc.series.applyOptions({priceFormat: {type: "price", precision: prec, minMove: Math.pow(10, -prec)}});
+  mc.series.setData(data);
+  Object.assign(mc, {iv, sec, first: data[0].time, last: data[data.length - 1].time, sig: null});
+  note.textContent = "";
+  mcBubbles(mc);
+}
+async function mcFills(mc) {   // the favorites' fills on this coin since the first candle
+  if (!mc.first) return;
+  mc.fillsAt = Date.now();
+  const favs = S.wallets.filter(w => w.fav && w.positions[mc.coin]), start = Math.floor((mc.first - MC_TZ) * 1000);
+  mc.fills ||= {};
+  for (const w of favs) { try { mc.fills[w.address] = await api(`/api/trade-fills?address=${w.address}&coin=${encodeURIComponent(mc.coin)}&start=${start}`); } catch {} }
+  mc.sig = null; mcBubbles(mc);
+}
+function mcBubbles(mc) {
+  if (!mc || !mc.series || !mc.sec) return;
+  const favs = S.wallets.filter(w => w.fav && w.positions[mc.coin]);
+  const sig = favs.map(w => { const p = w.positions[mc.coin]; return w.address + p.side + p.entry + (w.avatar || "") + w.label; }).join("|");
+  if (sig === mc.sig) return;                       // nothing changed since last time
+  if (favs.some(w => !(mc.fills || {})[w.address]) && Date.now() - (mc.fillsAt || 0) > 5000 && mc.visible) { mcFills(mc); }
+  mc.sig = sig;
+  const snap = t => Math.floor(t / mc.sec) * mc.sec + MC_TZ, groups = {};
+  for (const w of favs) for (const f of (mc.fills || {})[w.address] || []) {
+    const bt = snap(f.time / 1000); if (bt < mc.first) continue;
+    const g = groups[w.address + bt + f.side] ||= {w, time: bt, side: f.side, usd: 0, sz: 0, dirs: new Set()};
+    g.usd += Math.abs(+f.sz * +f.px); g.sz += +f.sz; g.dirs.add((f.dir || "").replace(/ (Long|Short)$/, ""));
+  }
+  mc.bubs = Object.values(groups).sort((a, b) => b.time - a.time).slice(0, 150).reverse().map(g => Object.assign(g, {price: g.usd / g.sz}));
+  const c = mcColors();
+  (mc.lines || []).forEach(l => mc.series.removePriceLine(l));
+  mc.lines = favs.map(w => { const p = w.positions[mc.coin];
+    return mc.series.createPriceLine({price: p.entry, color: p.side === "LONG" ? c.long : c.short, lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: w.label}); });
+  const when = t => new Date((t - MC_TZ) * 1000).toLocaleString(undefined, {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
+  mc.el.querySelector(".mc-bubs").innerHTML = mc.bubs.map(b => `<div class="bub ${b.side === "B" ? "buy" : "sell"}" data-open="${b.w.address}"
+      title="${esc(`${b.w.label}: ${[...b.dirs].filter(Boolean).join(" / ") || (b.side === "B" ? "Bought" : "Sold")} ${money(b.usd)} at ${px(b.price)} · ${when(b.time)}`)}">${avatar(b.w, 26).replace(/ data-pf="[^"]*"/, "")}</div>`).join("");
+  mcPlace(mc);
+}
+function mcPlace(mc) {      // keep each bubble on its candle and price as the chart moves (once per frame at most)
+  if (!mc || !mc.chart || mc.placing) return;
+  mc.placing = true;
+  requestAnimationFrame(() => {
+    mc.placing = false;
+    if (!mc.chart) return;
+    const box = mc.el.querySelector(".mc-bubs"), ts = mc.chart.timeScale();
+    box.style.right = mc.chart.priceScale("right").width() + "px"; box.style.bottom = ts.height() + "px";
+    box.querySelectorAll(".bub").forEach((el, i) => { const b = mc.bubs[i]; if (!b) return;
+      const x = ts.timeToCoordinate(b.time), y = mc.series.priceToCoordinate(b.price);
+      if (x == null || y == null) { el.style.display = "none"; return; }
+      el.style.display = ""; el.style.transform = `translate(${x - 15}px, ${y - 15}px)`; });
+  });
+}
+const mcSubs = new Set();
+let mcWs = null, mcWsOpen = false;
+function mcSocket() {
+  if (mcWs) return;
+  mcWs = new WebSocket("wss://api.hyperliquid.xyz/ws");
+  mcWs.onopen = () => { mcWsOpen = true; mcSubs.forEach(k => mcWsSend("subscribe", k)); };
+  mcWs.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } if (m.channel !== "candle") return;
+    const d = m.data, mc = monCharts[d.s]; if (!mc || !mc.series || d.i !== mc.iv) return;
+    const t = d.t / 1000 + MC_TZ; if (t < mc.last) return;
+    mc.last = t; mc.series.update({time: t, open: +d.o, high: +d.h, low: +d.l, close: +d.c}); };
+  mcWs.onclose = () => { mcWs = null; mcWsOpen = false; if (mcSubs.size) setTimeout(mcSocket, 3000); };
+}
+const mcWsSend = (method, k) => { const [coin, interval] = k.split("\n"); mcWs.send(JSON.stringify({method, subscription: {type: "candle", coin, interval}})); };
+setInterval(() => { if (mcWsOpen) mcWs.send(JSON.stringify({method: "ping"})); }, 45000);
+function mcSub(mc, on) {
+  const k = mc.coin + "\n" + mc.iv;
+  if (on && mc.iv && !mcSubs.has(k)) { mcSubs.add(k); mc.subKey = k; mcSocket(); if (mcWsOpen) mcWsSend("subscribe", k); }
+  if (!on && mc.subKey && mcSubs.has(mc.subKey)) { mcSubs.delete(mc.subKey); if (mcWsOpen) mcWsSend("unsubscribe", mc.subKey); mc.subKey = null; }
+  if (!on && mc.subKey && !mcSubs.has(mc.subKey)) mc.subKey = null;
+}
+// ---------- Ourbit: trade the coin you're looking at on Ourbit ----------
+// Desktop app: Ourbit's own trading page opens in a panel on the right of the window (you sign in to Ourbit there; Perp
+// Desk never sees your login or your orders) and follows the coin you pick. Website: it opens Ourbit in a new tab.
+const obHost = () => window.chrome && window.chrome.webview;   // the desktop app's window
+let ourbitCoins = {}, ourbitAt = 0, ourbitOpen = false, ourbitSym = "";
+async function loadOurbitMap() {
+  if (Date.now() - ourbitAt < 3600e3) return; ourbitAt = Date.now();
+  try { ourbitCoins = (await api("/api/ourbit-map")).map || {}; renderMonitor(); } catch { ourbitAt = 0; }
+}
+const ourbitUrl = sym => "https://futures.ourbit.com/exchange/" + sym.replace("_", "");
+function ourbitBtn(c) {
+  const sym = ourbitCoins[c];
+  if (!sym) return `<button class="btn small ourbit-btn" disabled title="${Object.keys(ourbitCoins).length ? "Ourbit has no future for this coin" : "Checking Ourbit's coins…"}">Not on Ourbit</button>`;
+  const on = ourbitOpen && ourbitSym === sym;
+  return `<button class="btn small ourbit-btn${on ? " on" : ""}" data-ourbit="${esc(sym)}" title="${obHost() ? (on ? "Close the Ourbit panel" : "Open Ourbit's " + esc(sym) + " futures in a panel on the right") : "Open Ourbit's " + esc(sym) + " futures in a new tab"}">${on ? "Close Ourbit" : "Trade on Ourbit"}</button>`;
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-ourbit]"); if (!b) return;
+  const sym = b.dataset.ourbit;
+  if (!obHost()) { window.open(ourbitUrl(sym), "_blank", "noopener"); return; }
+  if (ourbitOpen && ourbitSym === sym) obHost().postMessage("ourbit:close");
+  else { ourbitSym = sym; obHost().postMessage("ourbit:open:" + sym); }
+});
+function ourbitFollow(c) {        // the panel is open: it follows the coin you pick
+  const sym = ourbitCoins[c];
+  if (obHost() && ourbitOpen && sym && sym !== ourbitSym) { ourbitSym = sym; obHost().postMessage("ourbit:open:" + sym); }
+}
 function renderMonitor() {
   const q = $("#mSearch").value.toLowerCase(), coins = {};
   const favOnly = $("#mFav").checked, maxAge = +$("#mAge").value || 0, since = Date.now() / 1000 - maxAge;
@@ -1300,12 +1570,18 @@ function renderMonitor() {
     <div class="coin-head" data-ctoggle="${esc(c)}" title="Click to ${shut ? "open" : "fold"}"><span class="caret">${shut ? "▸" : "▾"}</span><h3>${coinIcon(c, 22)}${esc(c)}</h3>${priceBit(c)}<span class="dim">${arr.length} wallet${arr.length>1?"s":""}</span><div class="spacer"></div>
       <span class="pos">${money(L)} long</span><span class="neg">${money(Sh)} short</span></div>
     ${shut ? "" : `<div style="padding-top:10px"><div class="bar"><div style="width:${(L/(L+Sh||1)*100).toFixed(1)}%"></div></div></div>
+    ${mcOn ? `<div class="mchart-slot" data-mchart="${esc(c)}"></div>` : ""}
     <table class="mon"><thead><tr><th>Wallet</th><th>Side</th><th class="num">Margin</th><th class="num">Entry</th><th class="num">Lev</th><th class="num">Size</th><th class="num">PnL</th><th class="num">Liq</th><th>Opened</th><th></th></tr></thead><tbody>
     ${arr.map(({w,p}) => `<tr><td><div class="who">${avatar(w, 20)}<span class="name${nameCls(w)}" style="${nameSty(w)}" data-open="${w.address}" title="${esc(w.label)}">${esc(w.label)}</span></div></td><td><span class="pill ${p.side}" title="${p.side}">${p.side[0]}</span></td>
       <td class="num">${money(marginOf(p))}</td><td class="num">${px(p.entry)}</td><td class="num dim">${p.lev}x</td><td class="num">${money(p.value)}</td><td class="num ${cls(p.upnl)}">${money(p.upnl,1)}</td>
       <td class="num dim">${px(p.liq)}</td><td>${tinyWhen(p)}</td>
       <td><button class="btn small" data-trade="${w.address}|${esc(c)}" title="See trade">📈</button></td></tr>`).join("")}
     </tbody></table>`}</div>`; };
+  // coins nobody you watch holds, with charts on: a card with the market's numbers and its chart
+  const mktCard = m => `<div class="card mkt-chart">
+    <div class="coin-head"><h3>${coinLink(m.coin, 22)}</h3>${m.dex ? `<span class="dex">${esc(m.dex)}</span>` : ""}<span class="mono coin-px">${px(m.px)}</span> ${chgCell(m)}<div class="spacer"></div>
+      <span class="dim" title="24h volume · funding each hour · open interest · max leverage">Vol ${money(m.vol)} · <span class="${cls(m.funding)}" title="${(m.funding * 24 * 365 * 100).toFixed(1)}% a year">${(m.funding * 100).toFixed(4)}%/h</span> · OI ${money(m.oi)}${m.maxLev ? ` · ${m.maxLev}x` : ""}</span></div>
+    <div class="mchart-slot" data-mchart="${esc(m.coin)}"></div></div>`;
   // coins nobody you watch holds: one compact market row each
   const emptyTable = list => list.length ? `<div class="card mkt-card"><table class="mkt"><thead><tr><th>Coin</th><th class="num">Price</th><th class="num">24h</th><th class="num">Volume 24h</th>
       <th class="num" title="Funding paid each hour (yearly rate in the tooltip)">Funding / h</th><th class="num">Open interest</th><th class="num">Max lev</th></tr></thead><tbody>
@@ -1316,14 +1592,29 @@ function renderMonitor() {
   // one coin picked from the bar: just that coin
   if (mCoin) {
     const h = held[mCoin], m = mk(mCoin);
-    $("#mGroups").innerHTML = `<div class="grid single">${h ? card(h) : `<div class="empty card">No open ${esc(mCoin)} ${mSide ? mSide.toLowerCase() + "s" : "positions"} from your wallets right now.</div>`}</div>` +
-      (m && !h ? emptyTable([m]) : "") + `<p class="hint"><a href="#" data-coinpick="${esc(mCoin)}" style="color:var(--accent)">← Show all coins</a></p>`;
-    $("#mInfo").textContent = ""; return;
+    loadOurbitMap(); ourbitFollow(mCoin);
+    const stats = m ? `<div class="mcf-stats">
+        <div><span class="dim">Price</span><b class="mono">${px(m.px)}</b></div><div><span class="dim">24h</span>${chgCell(m)}</div>
+        <div><span class="dim">Volume 24h</span><b>${money(m.vol)}</b></div>
+        <div><span class="dim">Funding / h</span><b class="${cls(m.funding)}" title="${(m.funding * 24 * 365 * 100).toFixed(1)}% a year">${(m.funding * 100).toFixed(4)}%</b></div>
+        <div><span class="dim">Open interest</span><b>${money(m.oi)}</b></div><div><span class="dim">Max leverage</span><b>${m.maxLev ? m.maxLev + "x" : "–"}</b></div></div>` : "";
+    const rows = h ? `<table class="mon mcf-pos"><thead><tr><th>Wallet</th><th>Side</th><th class="num">Size</th><th class="num">Entry</th><th class="num">PnL</th><th class="num">Liq</th><th></th></tr></thead><tbody>
+      ${h.arr.map(({w, p}) => `<tr><td><div class="who">${avatar(w, 20)}<span class="name${nameCls(w)}" style="${nameSty(w)}" data-open="${w.address}" title="${esc(w.label)}">${esc(w.label)}</span></div></td>
+        <td><span class="pill ${p.side}" title="${p.side} ${p.lev}x">${p.side[0]} ${p.lev}x</span></td><td class="num">${money(p.value)}</td><td class="num">${px(p.entry)}</td>
+        <td class="num ${cls(p.upnl)}">${money(p.upnl, 1)}</td><td class="num dim">${px(p.liq)}</td>
+        <td><button class="btn small" data-trade="${w.address}|${esc(mCoin)}" title="See trade">📈</button></td></tr>`).join("")}</tbody></table>`
+      : `<p class="hint">No open ${esc(mCoin)} ${mSide ? mSide.toLowerCase() + "s" : "positions"} from your wallets right now.</p>`;
+    $("#mGroups").innerHTML = `<div class="card mc-focus">
+      <div class="coin-head"><h3>${coinIcon(mCoin, 24)}${esc(mCoin)}</h3>${priceBit(mCoin)}${h ? `<span class="dim">${h.arr.length} wallet${h.arr.length > 1 ? "s" : ""}</span>` : ""}<div class="spacer"></div>
+        ${h ? `<span class="pos">${money(h.L)} long</span><span class="neg">${money(h.Sh)} short</span>` : ""}${ourbitBtn(mCoin)}</div>
+      <div class="mcf-body"><div class="mcf-side">${h ? `<div class="bar"><div style="width:${(h.L / (h.L + h.Sh || 1) * 100).toFixed(1)}%"></div></div>` : ""}${rows}${stats}</div>
+        <div class="mcf-chart">${mcOn ? `<div class="mchart-slot" data-mchart="${esc(mCoin)}"></div>` : '<p class="hint">Tick Charts in the bar above to see the chart.</p>'}</div></div></div>` + `<p class="hint"><a href="#" data-coinpick="${esc(mCoin)}" style="color:var(--accent)">← Show all coins</a></p>`;
+    $("#mInfo").textContent = ""; mountMonCharts(); return;
   }
   // the full coin list isn't here yet: show your positions for now
   if (!markets.length) {
     $("#mGroups").innerHTML = `<p class="hint" style="margin:0 0 10px">Loading every Hyperliquid coin…</p><div class="grid">${all.filter(x => match(x.c)).map(card).join("")}</div>`;
-    $("#mInfo").textContent = ""; return;
+    $("#mInfo").textContent = ""; mountMonCharts(); return;
   }
   // grouped by type: Majors, Layer 1s & 2s, DeFi, AI, Memes, Gaming & NFT, Stocks..., Other
   const groupOf = c => (mk(c) && mk(c).group) || (c.includes(":") ? "Stocks, indices & commodities" : "Other");
@@ -1341,12 +1632,14 @@ function renderMonitor() {
       <div class="mg-head" data-gtoggle="${esc(g)}"><span class="caret">${shut ? "▸" : "▾"}</span><h3>${esc(g)}</h3>
         <span class="dim">${cards.length + (showEmpty ? empties.length : 0)} coin${cards.length + empties.length === 1 ? "" : "s"}${cards.length ? ` · ${cards.length} with positions` : ""}</span><div class="spacer"></div>
         ${cards.length ? `<span class="pos">${money(L)} long</span><span class="neg">${money(Sh)} short</span>` : ""}</div>
-      ${shut ? "" : `${cards.length ? `<div class="grid">${cards.map(card).join("")}</div>` : ""}${emptyTable(empties)}`}</section>`;
+      ${shut ? "" : mcOn ? `<div class="grid">${cards.map(card).join("") + empties.map(mktCard).join("")}</div>`
+        : `${cards.length ? `<div class="grid">${cards.map(card).join("")}</div>` : ""}${emptyTable(empties)}`}</section>`;
   }).join("") || `<div class="empty card">${filtered ? `No ${favOnly ? "favorite " : ""}positions${maxAge ? " opened in that time" : ""}${favOnly && !S.wallets.some(w => w.fav) ? " (star wallets on the Wallets tab first)" : ""}.`
       : markets.length || all.length ? "No coins match." : "Loading Hyperliquid's coins…"}</div>`;
   const posN = all.reduce((s, x) => s + x.arr.length, 0);
   $("#mInfo").textContent = filtered ? `${posN} position${posN === 1 ? "" : "s"} in ${all.length} coin${all.length === 1 ? "" : "s"}${favOnly ? " · favorites only" : ""}${maxAge ? " · " + $("#mAge").selectedOptions[0].text.replace("Opened: ", "opened ") : ""}`
     : `${markets.length ? markets.length + " Hyperliquid markets" : ""}${q ? ` · ${shownCoins} match` : ""} · click a group or coin header to fold it`;
+  mountMonCharts();
 }
 
 // ---------- order flow: Hyperliquid's live trades + book for the coins you pick ----------
@@ -1359,6 +1652,23 @@ try { $("#fWin").value = localStorage.getItem("pd.flowWin") || "5"; $("#fBig").v
 if (!$("#fWin").value) $("#fWin").value = "5"; if (!$("#fBig").value) $("#fBig").value = "50000";
 const flow = {};        // coin -> {mins: {minute: {b, s, nb, ns}}, tape: [...], tids: Set, book, px, since}
 let fws = null, fwsOpen = false, fwsRetry = 0, flowDirty = true;
+// pump.fun and fomo traders (everyone in their last 7 days of trades), so their trades get a label
+const APP_COLOR = {"pump.fun": "var(--lime)", fomo: "var(--violet)"};
+const APP_LOGO = {"pump.fun": "/apps/pump.png", fomo: "/apps/fomo.png"};
+// just the logo (hover for the name); an app without a logo shows its name
+const appBadge = (name, title) => `<span class="pill app-pill" style="color:${APP_COLOR[name] || "var(--ink)"}" title="${esc(title || "Trades through " + name)}">${APP_LOGO[name] ? `<img src="${APP_LOGO[name]}" alt="${esc(name)}">` : esc(name)}</span>`;
+const appTag = {};
+let appTagsAsked = false;
+async function loadAppTags() {
+  appTagsAsked = true;
+  try {
+    const r = await api("/api/app-tags");
+    for (const [name, list] of Object.entries(r.apps || {})) for (const a of list) appTag[a] = name;
+    flowDirty = true;
+    setTimeout(loadAppTags, r.ready ? 3 * 3600e3 : 20000);     // the lists download in the background the first time
+  } catch { setTimeout(loadAppTags, 60000); }
+}
+const appPill = a => appTag[a] ? appBadge(appTag[a]) + " " : "";
 const newFlow = () => ({mins: {}, tape: [], tids: new Set(), book: null, px: null, since: Date.now()});
 const flowSave = () => { try { localStorage.setItem("pd.flowCoins", JSON.stringify(flowCoins)); } catch {} };
 const flowSend = (method, type, coin) => { if (fwsOpen) fws.send(JSON.stringify({method, subscription: {type, coin}})); };
@@ -1437,6 +1747,7 @@ function flowChart(f) {
     <div class="lbl"><span>${first < 0 ? "Waiting for trades…" : `${N - first} min · bars = delta per minute`}</span><span>CVD ${money(cvd, 1)}</span><span>now</span></div>`;
 }
 function renderFlow(force) {
+  if (!appTagsAsked) loadAppTags();
   if (tab !== "flow" || (!force && !flowDirty)) return; flowDirty = false;
   if ($("#fCoinList").options.length !== markets.length) $("#fCoinList").innerHTML = markets.map(m => `<option value="${esc(m.coin)}">`).join("");
   $("#fChips").innerHTML = flowCoins.map(c => `<span class="chip on" data-fjump="${esc(c)}" title="Jump to ${esc(c)}">${coinIcon(c, 14)}${esc(c)} <b data-fdel="${esc(c)}" title="Remove ${esc(c)}">✕</b></span>`).join("");
@@ -1454,10 +1765,16 @@ function renderFlow(force) {
     const bigB = inWin.filter(x => x.buy && x.usd >= big), bigS = inWin.filter(x => !x.buy && x.usd >= big);
     const mine = inWin.filter(x => byAddr[x.buyer] || byAddr[x.seller]);
     const mineNet = mine.reduce((sum, x) => sum + (byAddr[x.buyer] ? x.usd : 0) - (byAddr[x.seller] ? x.usd : 0), 0);
-    const rows = tape.filter(x => flowTapeMode === "big" ? x.usd >= big : flowTapeMode === "mine" ? (byAddr[x.buyer] || byAddr[x.seller]) : true).slice(0, 80);
+    const apps = inWin.filter(x => appTag[x.buyer] || appTag[x.seller]);
+    const appNet = apps.reduce((sum, x) => sum + (appTag[x.buyer] ? x.usd : 0) - (appTag[x.seller] ? x.usd : 0), 0);
+    const rows = tape.filter(x => flowTapeMode === "big" ? x.usd >= big : flowTapeMode === "mine" ? (byAddr[x.buyer] || byAddr[x.seller])
+      : flowTapeMode === "apps" ? (appTag[x.buyer] || appTag[x.seller]) : true).slice(0, 80);
     const who = x => { const wb = byAddr[x.buyer], ws = byAddr[x.seller];
-      const tag = (w, verb) => `<span class="name${nameCls(w)}" style="${nameSty(w)}" data-open="${w.address}" title="${esc(w.label)} ${verb}">${esc(w.label)}</span>`;
+      const tag = (w, verb) => `${appPill(w.address)}<span class="name${nameCls(w)}" style="${nameSty(w)}" data-open="${w.address}" title="${esc(w.label)} ${verb}">${esc(w.label)}</span>`;
       if (wb || ws) return [wb && tag(wb, "bought"), ws && tag(ws, "sold")].filter(Boolean).join(" / ");
+      const appWho = (a, verb) => `${appPill(a)}<span class="dim" data-copy="${a}" title="${verb}: ${a} (click to copy)" style="cursor:pointer">${short(a)}</span> <button class="btn small" data-track="${a}" data-name="${esc(appTag[a] + " " + short(a))}" title="Track this wallet">+</button>`;
+      const ab = appTag[x.buyer] ? x.buyer : "", as = appTag[x.seller] ? x.seller : "";
+      if (ab || as) return [ab && appWho(ab, "Bought"), as && appWho(as, "Sold")].filter(Boolean).join(" / ");   // every size, not just big trades
       if (x.usd < big) return "";
       const a = x.buy ? x.buyer : x.seller; if (!a) return "";
       return `<span class="dim" data-copy="${a}" title="Taker ${a} (click to copy)" style="cursor:pointer">${short(a)}</span> <button class="btn small" data-track="${a}" title="Track this wallet">+</button>`; };
@@ -1470,7 +1787,7 @@ function renderFlow(force) {
       <div class="fstats">
         <div><div class="k">Buys</div><div class="v pos">${money(b)}</div><div class="s">${nb} trades</div></div>
         <div><div class="k">Sells</div><div class="v neg">${money(s)}</div><div class="s">${ns} trades</div></div>
-        <div><div class="k">Delta</div><div class="v ${cls(b - s)}">${money(b - s, 1)}</div><div class="s">${tot ? (b / tot * 100).toFixed(0) + "% buys" : "–"}</div></div>
+        <div><div class="k">Delta</div><div class="v ${cls(b - s)}">${money(b - s, 1)}</div><div class="s">${tot ? (b / tot * 100).toFixed(0) + "% buys" : "–"}${apps.length ? ` · <span title="pump.fun and fomo traders in this window: bought minus sold">apps ${money(appNet, 1)}</span>` : ""}</div></div>
         <div><div class="k">Big ≥ ${money(big)}</div><div class="v"><span class="pos">${bigB.length}</span> / <span class="neg">${bigS.length}</span></div>
           <div class="s" title="Your tracked wallets in this window: bought minus sold">${mine.length ? `Yours: ${money(mineNet, 1)}` : "buys / sells"}</div></div>
       </div>
@@ -1481,7 +1798,7 @@ function renderFlow(force) {
       <div class="ftape" data-c="${esc(c)}"><table><thead><tr><th>Time</th><th>Side</th><th class="num">Price</th><th class="num">Size</th><th>Who</th></tr></thead><tbody>
         ${rows.map(x => `<tr class="${x.usd >= big ? "big" : ""}${byAddr[x.buyer] || byAddr[x.seller] ? " mine" : ""}"><td class="dim">${new Date(x.t).toLocaleTimeString([], {hour: "numeric", minute: "2-digit", second: "2-digit"})}</td>
           <td><span class="pill ${x.buy ? "LONG" : "SHORT"}">${x.buy ? "BUY" : "SELL"}</span></td><td class="num">${px(x.px)}</td><td class="num ${x.buy ? "pos" : "neg"}">${money(x.usd)}</td><td>${who(x)}</td></tr>`).join("")
-          || `<tr><td colspan="5" class="dim">${flowTapeMode === "big" ? "No big trades yet." : flowTapeMode === "mine" ? "None of your wallets traded this coin since Perp Desk opened." : "Waiting for trades…"}</td></tr>`}
+          || `<tr><td colspan="5" class="dim">${flowTapeMode === "big" ? "No big trades yet." : flowTapeMode === "mine" ? "None of your wallets traded this coin since Perp Desk opened." : flowTapeMode === "apps" ? (Object.keys(appTag).length ? "No pump.fun or fomo trades on this coin since Perp Desk opened." : "Loading the pump.fun and fomo trader lists…") : "Waiting for trades…"}</td></tr>`}
       </tbody></table></div></div>`;
   }).join("");
   document.querySelectorAll("#fGrid .ftape").forEach(el => { if (scrolls[el.dataset.c]) el.scrollTop = scrolls[el.dataset.c]; });
@@ -1578,7 +1895,8 @@ function renderMatrix() {
   const ws = D.whaleScan;
   $("#xInfo").innerHTML = `<span class="fdot ${D.feed.live ? "on" : ""}"></span> Trade feed ${D.feed.live ? "live" : "reconnecting…"} · whales: ` +
     (!ws.total ? "waiting for Hyperliquid's leaderboard" : ws.done < ws.total ? `reading ${ws.done}/${ws.total} accounts` : "all read") +
-    `${ws.sweepDone ? ` · last full read ${ago(ws.sweepDone, D.now)} ago` : ws.total ? " · first read in progress" : ""} · ${ws.accounts} with positions`;
+    `${ws.sweepDone ? ` · last full read ${ago(ws.sweepDone, D.now)} ago` : ws.total ? " · first read in progress" : ""} · ${ws.accounts} with positions` +
+    (D.appScan && D.appScan.total ? ` · <span title="Everyone who traded through pump.fun or fomo in the last 7 days, read one per second in turns (open positions get re-read 6x as often). Their positions are in the liquidation map.">pump.fun &amp; fomo: ${D.appScan.read.toLocaleString()}/${D.appScan.total.toLocaleString()} read, ${D.appScan.accounts.toLocaleString()} with positions</span>` : "");
   // the reference table, with each coin placed on the row it fits now
   const byRow = {}; D.rows.forEach(r => { if (r.signal && r.signal.id && r.signal.match !== "waiting") (byRow[r.signal.id] ||= []).push(r); });
   const cell = (row, k) => { const n = row.need; const v = k === "oi" ? (n.oi ? NEED_TXT.oi[n.oi] : n.oih ? "high" : "—") : k === "f" ? (n.f || n.ft || "—") : n[k] ? NEED_TXT[k][n[k]] : "—";
@@ -1721,7 +2039,53 @@ async function fillCoinPicker() {   // every Hyperliquid coin, busiest first
 }
 $("#lbCoin").onchange = loadLeaders;
 $("#lbRefresh").onclick = async () => { await api("/api/leaderboard/refresh", {}); $("#lbInfo").textContent = "Downloading fresh data (about a minute)…"; setTimeout(loadLeaders, 60000); };
+// Traders from apps that trade on Hyperliquid (pump.fun, fomo): their own list, since few are on the leaderboard
+const LB_HEAD = $("#lbHead").innerHTML;
+const AP_HEAD = `<tr><th>#</th><th>Trader</th><th title="Median time they hold a position, from their recent Hyperliquid trades">Style</th><th title="When they trade through the app (your time, midnight to midnight)">Trades at</th><th title="Coins they trade most through the app, by share of volume">Trades most</th><th class="num" title="Their whole Hyperliquid account right now (perps plus spot, the same as the Wallets tab)">Account</th><th class="num" title="Closed PnL on their trades through the app">Closed PnL</th><th class="num" title="Volume through the app">Volume</th><th class="num">Trades</th><th>Last trade</th><th></th></tr>`;
+$("#lbSource").onchange = () => {
+  const app = $("#lbSource").value, logo = APP_LOGO[{pump: "pump.fun", fomo: "fomo"}[app]];
+  $("#lbSourceLogo").hidden = !logo; if (logo) $("#lbSourceLogo").src = logo;
+  $("#lbHlOnly").style.display = app ? "none" : "contents";
+  $("#lbAppOnly").style.display = app ? "contents" : "none";
+  $("#lbSort").hidden = !!app; $("#apSort").hidden = !app; $("#lbRefresh").hidden = !!app;
+  $("#apHint").hidden = !app; $("#lbHint").hidden = !!app;
+  $("#lbHead").innerHTML = app ? AP_HEAD : LB_HEAD;
+  $("#lbBody").innerHTML = ""; $("#lbInfo").textContent = "";
+  loadLeaders();
+};
+$("#apSort").onchange = loadLeaders;
+const dayName = d => new Date(Date.UTC(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6))).toLocaleDateString(undefined, {month: "short", day: "numeric", timeZone: "UTC"});
+async function loadAppTraders() {
+  const app = $("#lbSource").value, appName = $("#lbSource").selectedOptions[0].text.replace(/ traders$/, "");
+  const p = new URLSearchParams({app, window: $("#lbWindow").value, minVolume: $("#apMinVol").value, minPnl: $("#lbMinP").value,
+    sort: $("#apSort").value, limit: 300, style: $("#lbStyle").value, coin: $("#lbCoin").value});
+  clearTimeout(lbTimer);
+  fillCoinPicker();
+  const r = await api("/api/app-traders?" + p);
+  if ($("#lbSource").value !== app) return;          // switched while this was loading
+  const hist = r.history && r.history.total ? ` · downloading ${appName}'s history: day ${r.history.done.toLocaleString()} of ${r.history.total.toLocaleString()} (first time only, a few minutes)` : "";
+  if (r.loading) { $("#lbInfo").textContent = `Downloading ${appName}'s trades from Hyperliquid…` + hist + (r.error ? " · " + r.error : ""); lbTimer = setTimeout(loadLeaders, 3000); return; }
+  const d = r.days || [], span = !d.length ? "no days published yet" : d.length === 1 ? dayName(d[0]) : `${dayName(d[d.length - 1])} to ${dayName(d[0])}`;
+  const waiting = r.rows.slice(0, 60).some(x => x.value == null);
+  $("#lbInfo").textContent = `${r.count} of ${r.traders.toLocaleString()} ${appName} traders · trades ${span} (UTC)` + hist + (r.note ? " · " + r.note : "") +
+    (r.pending ? ` · working out styles: ${r.pending} to go` : "") + (r.error ? " · " + r.error : "");
+  if (r.pending || waiting || hist) lbTimer = setTimeout(() => { if (tab === "leaders" && $("#lbSource").value === app) loadLeaders(); }, 6000);
+  r.rows.forEach(x => lbMap[x.address] = {...x, name: ""}); lbRows = r.rows;
+  $("#lbBody").innerHTML = r.rows.map((x, i) => { const w = W(x.address);
+    return `<tr><td class="dim">${i+1}</td>
+    <td><div class="who">${avatar(w || {address: x.address, label: x.app}, 24)}<span class="addr" data-copy="${x.address}">${short(x.address)}</span> ${w ? "<b>"+esc(w.label)+"</b>" : ""}
+      ${appBadge(x.app, "Trades perps through " + x.app)}</div></td>
+    <td>${x.style || i < 60 ? styleBadge(x.style) : '<span class="dim" title="Worked out for the top 60 only. Sort or filter to bring them up.">–</span>'}</td>
+    <td>${miniHours(x.hours, x.style, x.address)}</td><td>${coinMix(x.coins)}</td>
+    <td class="num">${x.value == null ? (i < 60 ? '<span class="dim" title="Reading…">…</span>' : '<span class="dim">–</span>') : money(x.value)}</td>
+    <td class="num ${cls(x.pnl)}">${money(x.pnl,1)}</td><td class="num dim">${money(x.volume)}</td><td class="num">${x.trades.toLocaleString()}</td>
+    <td class="dim">${ago(x.last)} ago</td>
+    <td style="text-align:right">${x.tracked ? '<span class="dim">Tracking</span>' : `<button class="btn small primary" data-track="${x.address}" data-name="${esc(x.app + " " + short(x.address))}">+ Track</button>`}
+      <a class="btn small" href="https://hyperdash.info/trader/${x.address}" target="_blank" rel="noopener">↗</a></td></tr>`; }).join("") ||
+    `<tr><td colspan="11" class="empty">${r.traders ? "No traders match. Try a lower volume, a longer window or fewer filters." : "No trades through this app in the window yet."}</td></tr>`;
+}
 async function loadLeaders() {
+  if ($("#lbSource").value) return loadAppTraders();
   const p = new URLSearchParams({window: $("#lbWindow").value, minValue: $("#lbMinV").value, maxValue: $("#lbMaxV").value,
     maxStart: $("#lbMaxS").value, minStart: $("#lbMaxS").value ? 1 : "", minPnl: $("#lbMinP").value, sort: $("#lbSort").value, limit: 300,
     style: $("#lbStyle").value, coin: $("#lbCoin").value});
@@ -1920,6 +2284,76 @@ if (hasThemes) addEventListener("storage", e => { if (e.key === THEME_KEY) theme
 themeChanged();
 
 // ---------- helpers ----------
+// ---------- find a fomo / pump.fun account from a position they shared ----------
+// Their apps don't publish which wallet is whose, but a shared position (coin, side, leverage, size) is usually unique:
+// Perp Desk searches every position it reads (whales, pump.fun and fomo traders, your wallets) for the closest match.
+const FOMO_CARD = (kind, id) => `/fomo-card/${kind}/${encodeURIComponent(id)}`;
+function parseShare(text) {      // a fomo/pump.fun profile link, a fomo position link, or just @name
+  text = (text || "").trim();
+  let handle = "", pos = "", app = "";
+  try {
+    const u = new URL(text);
+    const m = u.pathname.match(/\/profile\/([A-Za-z0-9_.-]{1,64})/);
+    if (m) handle = m[1];
+    pos = (u.searchParams.get("perpPositionId") || "").match(/^[A-Za-z0-9-]{8,64}$/) ? u.searchParams.get("perpPositionId") : "";
+    app = /fomo\.family$/.test(u.hostname) ? "fomo" : /pump\.fun$/.test(u.hostname) ? "pump" : "";
+  } catch { const m = text.replace(/^@/, "").match(/^[A-Za-z0-9_.-]{1,64}$/); if (m) handle = m[0]; }
+  return {handle, pos, app};
+}
+async function cropFomoAvatar(handle) {   // the picture from their public fomo profile card (1200x630, picture centred up top)
+  const im = new Image(); im.src = FOMO_CARD("profile", handle); await im.decode();
+  const c = document.createElement("canvas"); c.width = c.height = 160;
+  c.getContext("2d").drawImage(im, 600 - 82, 183 - 82, 164, 164, 0, 0, 160, 160);
+  return c.toDataURL("image/png");
+}
+document.addEventListener("click", e => { if (e.target.closest("[data-find]")) findAccount(); });
+function findAccount() {
+  modal(`<h3>Find a fomo or pump.fun account</h3>
+  <label>Their share link or username</label>
+  <input class="field" id="fdLink" placeholder="https://fomo.family/profile/name?perpPositionId=…  or  @name">
+  <div id="fdCards" class="fd-cards"></div>
+  <p class="hint">Open a position they shared and type what the card shows. Price is the price printed on the card; it makes the match exact.</p>
+  <div class="fd-grid">
+    <label>Coin<input class="field" id="fdCoin" placeholder="BTC"></label>
+    <label>Side<select class="field" id="fdSide"><option value="LONG">Long</option><option value="SHORT">Short</option></select></label>
+    <label>Leverage<input class="field" id="fdLev" type="number" placeholder="4"></label>
+    <label>Size $<input class="field" id="fdSize" placeholder="26.7M"></label>
+    <label>Price on card<input class="field" id="fdPx" placeholder="44575"></label>
+  </div>
+  <div class="row-end"><button class="btn" data-close>Close</button><button class="btn primary" id="fdGo">Find</button></div>
+  <div id="fdOut"></div>`, () => {
+    const num = v => { v = String(v || "").replace(/[$,\s]/g, "").toUpperCase(); const k = {K: 1e3, M: 1e6, B: 1e9}[v.slice(-1)]; return k ? parseFloat(v) * k : parseFloat(v); };
+    const showCards = () => {
+      const {handle, pos, app} = parseShare($("#fdLink").value);
+      $("#fdCards").innerHTML = (pos ? `<img src="${FOMO_CARD("perp-position", pos)}" alt="Their position card" onerror="this.remove()">` : "") +
+        (handle && app !== "pump" ? `<img src="${FOMO_CARD("profile", handle)}" alt="Their profile card" onerror="this.remove()">` : "");
+    };
+    $("#fdLink").oninput = showCards;
+    $("#fdGo").onclick = async () => {
+      const share = parseShare($("#fdLink").value), size = num($("#fdSize").value), price = num($("#fdPx").value);
+      if (!$("#fdCoin").value.trim() || !(size > 0)) { $("#fdOut").innerHTML = '<p class="hint">Fill in at least the coin and the size.</p>'; return; }
+      $("#fdOut").innerHTML = '<p class="hint">Searching…</p>';
+      const r = await api("/api/find-position?" + new URLSearchParams({coin: $("#fdCoin").value.trim().toUpperCase(), side: $("#fdSide").value,
+        size, price: price > 0 ? price : "", lev: $("#fdLev").value}));
+      if (r.error) { $("#fdOut").innerHTML = `<p class="hint">${esc(r.error)}</p>`; return; }
+      const scan = r.appScan && r.appScan.total ? ` Perp Desk has read ${r.appScan.read.toLocaleString()} of ${r.appScan.total.toLocaleString()} pump.fun and fomo traders so far; try again later if they aren't found.` : "";
+      $("#fdOut").innerHTML = !r.rows.length ? `<p class="hint">No open ${esc(r.coin)} position of about ${money(r.want)} found among the ${r.searched.toLocaleString()} Perp Desk can see.${scan} The position may also be closed.</p>` :
+        `<table class="mon"><thead><tr><th>Wallet</th><th class="num">Size</th><th class="num">Entry</th><th class="num">Lev</th><th>Match</th><th></th></tr></thead><tbody>${r.rows.map((x, i) =>
+        `<tr><td>${x.apps.map(a => appBadge(a)).join(" ")} <span class="addr" data-copy="${x.address}">${short(x.address)}</span></td>
+          <td class="num">${money(x.value)}</td><td class="num">${px(x.entry)}</td><td class="num">${x.lev ? x.lev + "x" : "–"}${x.levMatch ? " ✓" : ""}</td>
+          <td>${x.off < 0.01 ? '<b class="pos">exact</b>' : x.off < 0.05 ? "close" : `${Math.round(x.off * 100)}% off`}${i === 0 && x.off < 0.05 && (x.levMatch || !$("#fdLev").value) ? " · likely them" : ""}</td>
+          <td style="text-align:right">${x.tracked ? '<span class="dim">Tracking</span>' : `<button class="btn small primary" data-fdtrack="${x.address}">+ Track</button>`}</td></tr>`).join("")}</tbody></table>
+          <p class="hint">Searched ${r.searched.toLocaleString()} open ${esc(r.coin)} positions on that side.${scan} A match is very likely them, not proof: check the entry and size against what they post.</p>`;
+      $("#fdOut").querySelectorAll("[data-fdtrack]").forEach(b => b.onclick = async () => {
+        const addr = b.dataset.fdtrack, n = prompt("Name for this trader", share.handle || (r.rows.find(x => x.address === addr).apps[0] || "HL") + " " + short(addr));
+        if (!n) return;
+        await api("/api/wallets/add", {address: addr, label: n});
+        if (share.handle && share.app !== "pump") { try { await api("/api/wallets/avatar", {address: addr, image: await cropFomoAvatar(share.handle)}); } catch {} }
+        b.outerHTML = '<span class="dim">Tracking</span>'; toast("Now tracking", n); refresh();
+      });
+    };
+  });
+}
 function modal(html, after) { $("#modalBox").onpaste = null; $("#modalBox").innerHTML = html; $("#modal").classList.add("open"); after && after(); }
 function closeModal() { $("#modal").classList.remove("open"); }
 $("#modal").addEventListener("click", e => { if (e.target.id === "modal" || e.target.hasAttribute("data-close")) closeModal(); });
@@ -1978,7 +2412,9 @@ if (host) {
     lastDown = now; post("drag");
   });
   document.querySelectorAll("[data-win]").forEach(b => b.onclick = () => post(b.dataset.win));
-  host.addEventListener("message", e => { fullScreen = e.data === "fs"; document.body.classList.toggle("maxed", e.data === "max" || fullScreen); setHdr(); });
+  host.addEventListener("message", e => {
+    if (typeof e.data === "string" && e.data.startsWith("ourbit:")) { ourbitOpen = e.data === "ourbit:open"; renderMonitor(); return; }
+    fullScreen = e.data === "fs"; document.body.classList.toggle("maxed", e.data === "max" || fullScreen); setHdr(); });
   document.addEventListener("keydown", e => {
     if (e.key === "F11") { e.preventDefault(); post("fullscreen"); }
     else if (e.key === "Escape" && fullScreen && !$("#modal").classList.contains("open") && !$("#drawer").classList.contains("open")

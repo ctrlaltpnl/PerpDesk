@@ -1,0 +1,10 @@
+{
+  "_note": "Public settings for web accounts (the Supabase project URL and its publishable key). Both are meant to be in the website. Never put a secret / service_role key here.",
+  "url": "https://ghlkcxcwbsewugsxhurh.supabase.co",
+  "key": "sb_publishable_sRhyzaGRR6R9jFCEBbR0JA_i-0tmfjX",
+  "guest": {
+    "salt": "696038fab24e23c1daa29b932d53b29b",
+    "iter": 210000,
+    "hash": "8aaa6e9b786aea9b8fb19b1dd5215cf9ce8d390b348b6f045024ce9c89146dec"
+  }
+}

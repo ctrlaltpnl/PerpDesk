@@ -7,6 +7,10 @@
   "rewrites": [
     { "source": "/chart", "destination": "/chart.html" },
     { "source": "/coin/:file", "destination": "https://app.hyperliquid.xyz/coins/:file" },
+    { "source": "/ourbit-api/detail", "destination": "https://futures.ourbit.com/api/v1/contract/detail" },
+    { "source": "/ourbit-api/ticker", "destination": "https://futures.ourbit.com/api/v1/contract/ticker" },
+    { "source": "/fomo-card/profile/:id", "destination": "https://image-renderer.fomo.cloud/og/profile/:id/card.png" },
+    { "source": "/fomo-card/perp-position/:id", "destination": "https://image-renderer.fomo.cloud/og/perp-position/:id/card.png" },
     { "source": "/sitelogo/jupiter", "destination": "https://jup.ag/favicon-96x96.png" },
     { "source": "/sitelogo/axiom", "destination": "https://axiom.trade/favicon.ico" },
     { "source": "/sitelogo/ourbit", "destination": "https://www.ourbit.com/sites/favicon.ico" },

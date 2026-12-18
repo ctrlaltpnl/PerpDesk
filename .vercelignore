@@ -1,0 +1,16 @@
+# Vercel only gets what the web version needs (never data/, perp-pings/, the exe, etc.)
+/*
+!/vercel.json
+!/index.html
+!/chart.html
+!/web
+/web/dist
+/web/serve-local.py
+!/assets
+/assets/*
+!/assets/themes.js
+!/assets/coin-groups.json
+!/assets/perp-desk-icon-preview.png
+!/assets/perp-desk.ico
+!/assets/app-pump.png
+!/assets/app-fomo.png

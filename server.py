@@ -9,7 +9,10 @@ Nothing to install. Uses only Hyperliquid's public API.
   pops a Windows notification for each, and serves everything to the page.
 """
 import base64
+import calendar
 import collections
+import csv
+import io
 import json
 import os
 import re
@@ -21,6 +24,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
@@ -448,6 +452,365 @@ def leaderboard_query(q):
             "fetched": lb_cache["fetched"], "error": lb_cache["error"]}
 
 
+# ---------- traders from apps (pump.fun, fomo) ----------
+# Apps that trade on Hyperliquid tag every order with their own builder address, and Hyperliquid publishes all
+# tagged trades once a day: stats-data.hyperliquid.xyz/Mainnet/builder_fills/<builder>/<YYYYMMDD>.csv.lz4.
+# Neither app has published its addresses. pump.fun's is Flowscan's label for it. fomo uses two, both tracked by DefiLlama:
+# the newer one (since June 2026) carries most of its perps, the older one the rest. "rev" changes the saved summaries' names
+# whenever an app's address list changes, so old summaries aren't reused.
+# Most of these traders aren't on Hyperliquid's leaderboard (it only lists ~47,000 accounts), so they get their own list.
+# Each address: (address, first day it has trades). Before that day it isn't asked for.
+APPS = {"pump": {"name": "pump.fun", "rev": "", "builders": [("0x95985ed24b5d1047cd09c380c7d9cb7d6f2c22ae", "20260925")]},
+        "fomo": {"name": "fomo", "rev": "2", "builders": [("0x2a2b6b093a9813fbd8cddae800c3d17d46460d17", "20260605"),
+                                                          ("0xb838e4d1c8bcf71fa8e63299d5aa3258c83d6adb", "20250301")]}}
+APP_URL = "https://stats-data.hyperliquid.xyz/Mainnet/builder_fills/{}/{}.csv.lz4"
+APP_WINDOWS = {"day": 1, "week": 7, "month": 30, "allTime": 0}     # 0 = every day since the app started
+APPS_DIR = DATA / "apps"       # one summary per app per day; a finished day never changes
+APPS_DIR.mkdir(exist_ok=True)
+app_days = {}                  # (app, "YYYYMMDD") -> {addr: {v, p, n, t, c, h}}
+app_missing = {}               # (app, day) -> when we last found it not published yet
+app_views = {}                 # (app, days) -> {"users", "days", "at"}
+app_loading = set()
+app_error = {"msg": ""}
+
+
+def lz4_frame(data):
+    """Decompress an LZ4 frame (what Hyperliquid's daily files use). Small, so there's nothing to install."""
+    out, i = bytearray(), 0
+    while i < len(data):
+        magic = struct.unpack_from("<I", data, i)[0]
+        if 0x184D2A50 <= magic <= 0x184D2A5F:            # skippable frame
+            i += 8 + struct.unpack_from("<I", data, i + 4)[0]
+            continue
+        if magic != 0x184D2204:
+            raise ValueError("not an LZ4 file")
+        flg = data[i + 4]
+        i += 7 + (8 if flg & 8 else 0) + (4 if flg & 1 else 0)
+        while True:
+            size = struct.unpack_from("<I", data, i)[0]
+            i += 4
+            if size == 0:
+                break
+            raw, size = size & 0x80000000, size & 0x7FFFFFFF
+            src = data[i:i + size]
+            i += size + (4 if flg & 16 else 0)
+            if raw:
+                out += src
+                continue
+            j, n = 0, len(src)
+            while j < n:
+                tok = src[j]; j += 1
+                lit = tok >> 4
+                if lit == 15:
+                    while True:
+                        b = src[j]; j += 1; lit += b
+                        if b != 255:
+                            break
+                out += src[j:j + lit]; j += lit
+                if j >= n:
+                    break
+                off = src[j] | (src[j + 1] << 8); j += 2
+                ml = tok & 15
+                if ml == 15:
+                    while True:
+                        b = src[j]; j += 1; ml += b
+                        if b != 255:
+                            break
+                ml += 4
+                s = len(out) - off
+                if off >= ml:
+                    out += out[s:s + ml]
+                else:
+                    for k in range(ml):
+                        out.append(out[s + k])
+        if flg & 4:
+            i += 4
+    return bytes(out)
+
+
+def summarize_app_day(text):
+    """Per trader: volume, closed PnL, trades, last trade, volume per coin, trades per hour (UTC)."""
+    users = {}
+    for r in csv.DictReader(io.StringIO(text)):
+        a = r["user"].lower()
+        u = users.get(a)
+        if u is None:
+            u = users[a] = {"v": 0.0, "p": 0.0, "n": 0, "t": 0, "c": {}, "h": {}}
+        vol = float(r["px"]) * float(r["sz"])
+        u["v"] += vol
+        u["p"] += float(r["closed_pnl"] or 0)
+        u["n"] += 1
+        u["c"][r["coin"]] = u["c"].get(r["coin"], 0) + vol
+        ts = r["time"]
+        u["h"][ts[11:13]] = u["h"].get(ts[11:13], 0) + 1
+        u["t"] = max(u["t"], calendar.timegm(time.strptime(ts[:19], "%Y-%m-%dT%H:%M:%S")))
+    for u in users.values():
+        u["v"], u["p"] = round(u["v"], 2), round(u["p"], 2)
+        u["c"] = {k: round(v, 2) for k, v in u["c"].items()}
+    return users
+
+
+def app_day(app, day, keep=True):
+    """One day's summary, or None if Hyperliquid hasn't published that day yet. keep=False (old days, for the all-time
+    list) doesn't save or cache it."""
+    key = (app, day)
+    if key in app_days:
+        return app_days[key]
+    f = APPS_DIR / f"{app}{APPS[app]['rev']}-{day}.json"
+    if f.exists():
+        users = json.loads(f.read_text(encoding="utf-8"))
+        if keep:
+            app_days[key] = users
+        return users
+    if time.time() - app_missing.get(key, 0) < 3600:
+        return None
+    recent = day >= time.strftime("%Y%m%d", time.gmtime(time.time() - 3 * 86400))
+    text = ""
+    for n, (builder, start) in enumerate(APPS[app]["builders"]):
+        if day < start:
+            continue
+        try:
+            with urllib.request.urlopen(APP_URL.format(builder, day), timeout=120) as r:
+                part = lz4_frame(r.read()).decode("utf-8")
+        except urllib.error.HTTPError as e:
+            if e.code not in (403, 404):
+                raise
+            if n == 0 and recent:       # the main address's newest days: not published yet
+                app_missing[key] = time.time()
+                return None
+            continue                    # no trades through that address that day
+        text += part if not text else part.split("\n", 1)[1] if "\n" in part else ""
+    users = summarize_app_day(text) if text else {}
+    if keep:
+        f.write_text(json.dumps(users), encoding="utf-8")
+        app_days[key] = users
+    return users
+
+
+def merge_users(merged, users):
+    for a, u in users.items():
+        m = merged.get(a)
+        if m is None:
+            m = merged[a] = {"v": 0.0, "p": 0.0, "n": 0, "t": 0, "f": u["t"], "c": {}, "h": {}}
+        m["v"] += u["v"]; m["p"] += u["p"]; m["n"] += u["n"]; m["t"] = max(m["t"], u["t"])
+        m["f"] = min(m.get("f") or u["t"], u["t"])          # first day seen (its last trade that day)
+        for k, v in u["c"].items():
+            m["c"][k] = m["c"].get(k, 0) + v
+        for k, v in u["h"].items():
+            m["h"][k] = m["h"].get(k, 0) + v
+
+
+# All time: every trader who ever traded through the app, kept for good in apps/<app>-alltime.json and topped up as
+# new days come out. The first time, it downloads every day since the app started (a few hundred MB, in the background).
+# The full list is ~100 MB in memory, so only a small index stays loaded (wallet -> last trade, for Order Flow's labels and
+# the Matrix); the full list loads while you look at All time and is let go 2 minutes after.
+app_hist = {}                  # app -> {"done": days read, "total": days to read} while the history downloads
+alltime_index = {}             # app -> {addr: last trade time}
+alltime_cache = {}             # app -> {"view": {...}, "used": when}
+alltime_lock = threading.Lock()
+
+
+def alltime_files(app):
+    base = APPS_DIR / f"{app}{APPS[app]['rev']}-alltime"
+    return base.with_suffix(".json"), Path(str(base) + "-days.json")
+
+
+def read_alltime(app):
+    f, _ = alltime_files(app)
+    if not f.exists():
+        return {"days": [], "users": {}}
+    hook = lambda pairs: {sys.intern(k): v for k, v in pairs}        # one shared copy of "BTC", "13", ...
+    return json.loads(f.read_text(encoding="utf-8"), object_pairs_hook=hook)
+
+
+def alltime_view(app):
+    """The full all-time list (loaded from disk if needed, let go 2 minutes after its last use)."""
+    with alltime_lock:
+        c = alltime_cache.get(app)
+        if c is None:
+            saved = read_alltime(app)
+            c = alltime_cache[app] = {"view": {"users": saved["users"], "days": sorted(saved["days"], reverse=True),
+                                               "at": time.time()}}
+        c["used"] = time.time()
+        return c["view"]
+
+
+def save_alltime(f, fdays, have, users):
+    for u in users.values():           # keep it small: top 8 coins per trader
+        if len(u["c"]) > 8:
+            u["c"] = dict(sorted(u["c"].items(), key=lambda kv: -kv[1])[:8])
+    f.write_text(json.dumps({"days": sorted(have), "users": users}), encoding="utf-8")
+    fdays.write_text(json.dumps(sorted(have)), encoding="utf-8")       # written second: never lists unsaved days
+
+
+def update_alltime(app):
+    f, fdays = alltime_files(app)
+    start = min(b[1] for b in APPS[app]["builders"])
+    t0 = calendar.timegm(time.strptime(start, "%Y%m%d"))
+    days = [time.strftime("%Y%m%d", time.gmtime(t)) for t in range(t0, int(time.time()) - 86400 + 1, 86400)]
+    have = set(read_json(fdays, []))
+    todo = [d for d in days if d not in have]
+    if todo or app not in alltime_index:
+        saved = read_alltime(app)
+        have, users = set(saved["days"]), saved["users"]
+        todo = [d for d in days if d not in have]
+        if todo:
+            app_hist[app] = {"done": 0, "total": len(todo)}
+        recent = time.strftime("%Y%m%d", time.gmtime(time.time() - 40 * 86400))
+        added = 0
+        for i, d in enumerate(todo):
+            day = app_day(app, d, keep=d >= recent)
+            app_hist[app]["done"] = i + 1
+            if day is None:
+                continue               # not published yet: next time
+            merge_users(users, day)
+            have.add(d)
+            added += 1
+            if added % 20 == 0:        # save as it goes, so a restart picks up where it left off
+                save_alltime(f, fdays, have, users)
+                alltime_index[app] = {a: u["t"] for a, u in users.items()}
+        if added or not fdays.exists():
+            save_alltime(f, fdays, have, users)
+        alltime_index[app] = {a: u["t"] for a, u in users.items()}
+        with alltime_lock:
+            alltime_cache.pop(app, None)       # the next look at All time reads the updated file
+        del users, saved
+    app_hist.pop(app, None)
+
+
+def alltime_janitor():
+    while True:
+        time.sleep(30)
+        with alltime_lock:
+            for app in [a for a, c in alltime_cache.items() if time.time() - c["used"] > 120]:
+                alltime_cache.pop(app, None)
+
+
+def load_app(app, days):
+    """Merge the latest `days` published days into one list of traders (days 0: all time)."""
+    if (app, days) in app_loading:
+        return
+    app_loading.add((app, days))
+    try:
+        if days == 0:
+            update_alltime(app)
+            return
+        got, merged, today = [], {}, time.time()
+        for back in range(1, days + 4):            # today's file never exists yet; the newest may be a day late
+            if len(got) == days:
+                break
+            day = time.strftime("%Y%m%d", time.gmtime(today - back * 86400))
+            users = app_day(app, day)
+            if users is None:
+                continue
+            got.append(day)
+            merge_users(merged, users)
+        app_views[(app, days)] = {"users": merged, "days": got, "at": time.time()}
+        app_error["msg"] = ""
+        keep = time.strftime("%Y%m%d", time.gmtime(today - 40 * 86400))
+        for f in APPS_DIR.glob("*-*.json"):        # keep about 40 days of daily files (the all-time file stays)
+            if f.stem.split("-")[-1].isdigit() and f.stem.split("-")[-1] < keep:
+                f.unlink(missing_ok=True)
+    except Exception as e:
+        app_error["msg"] = str(e)[:200]
+    finally:
+        app_loading.discard((app, days))
+
+
+# account value of app traders on screen, read a few at a time
+acct_values = {}               # addr -> (value, when)
+acct_q, acct_queued = [], set()
+acct_cv = threading.Condition()
+
+
+def acct_worker():
+    while True:
+        with acct_cv:
+            while not acct_q:
+                acct_cv.wait()
+            addr = acct_q.pop(0)
+        try:
+            acct_values[addr] = (read_account(addr)[0], time.time())   # perps plus spot, like the Wallets tab
+        except Exception:
+            pass
+        finally:
+            with acct_cv:
+                acct_queued.discard(addr)
+        time.sleep(0.5)
+
+
+def queue_acct(addr):
+    with acct_cv:
+        if addr not in acct_queued:
+            acct_queued.add(addr)
+            acct_q.append(addr)
+            acct_cv.notify()
+
+
+def app_traders_query(q):
+    app = q.get("app", "")
+    if app not in APPS:
+        return {"error": "unknown app"}
+    days = APP_WINDOWS.get(q.get("window"), 7)
+    if days == 0:                      # all time: the saved list, once its history has downloaded
+        if app in app_hist or app not in alltime_index:
+            threading.Thread(target=load_app, args=(app, 0), daemon=True).start()
+            return {"loading": True, "rows": [], "days": days, "history": app_hist.get(app), "error": app_error["msg"]}
+        view = alltime_view(app)
+    else:
+        view = app_views.get((app, days))
+    if days and (view is None or time.time() - view["at"] > 3 * 3600):
+        threading.Thread(target=load_app, args=(app, days), daemon=True).start()
+    if view is None:
+        return {"loading": True, "rows": [], "days": days, "history": app_hist.get(app), "error": app_error["msg"]}
+    f = lambda k, d: float(q.get(k) or d)
+    min_vol, min_pnl = f("minVolume", 0), f("minPnl", -1e15)
+    name = APPS[app]["name"]
+    out = []
+    for a, u in view["users"].items():
+        if u["v"] < min_vol or u["p"] < min_pnl:
+            continue
+        av = acct_values.get(a)
+        out.append({"address": a, "app": name, "volume": u["v"], "pnl": u["p"], "trades": u["n"], "last": u["t"],
+                    "value": av[0] if av else None, "tracked": a in wallets, "_u": u})
+    key = {"pnl": "pnl", "trades": "trades", "last": "last", "value": "value"}.get(q.get("sort"), "volume")
+    out.sort(key=lambda x: -(x[key] if x[key] is not None else -1e18))
+    coin, want = q.get("coin", ""), q.get("style", "")
+    min_share = float(q.get("minShare") or 0.2)
+    limit, pending, rows = int(q.get("limit", 200)), 0, []
+    for x in out:
+        u = x.pop("_u")
+        tot = sum(u["c"].values()) or 1
+        x["coins"] = dict(sorted(((c, v / tot) for c, v in u["c"].items()), key=lambda kv: -kv[1]))
+        if coin and x["coins"].get(coin, 0) < min_share:
+            continue
+        x["hours"] = [u["h"].get(f"{h:02d}", 0) for h in range(24)]
+        st = styles.get(x["address"])
+        x["style"] = {k: v for k, v in st.items() if k not in ("heat", "coins")} if st else None
+        if want and (x["style"] or {}).get("style") != want:
+            if not st and pending < 60:     # find out a few at a time; the rest show up as these finish
+                pending += 1
+                queue_style(x["address"])
+            continue
+        rows.append(x)
+        if len(rows) >= limit:
+            break
+    for x in rows[:60]:       # styles and account values for the top of the list (Hyperliquid's rate limit)
+        if not x["style"]:
+            pending += 1
+            queue_style(x["address"])
+        av = acct_values.get(x["address"])
+        if not av or time.time() - av[1] > 600:
+            queue_acct(x["address"])
+    if coin:
+        rows.sort(key=lambda x: -x["coins"].get(coin, 0))
+    lb_last[:] = [x["address"] for x in rows]
+    d = view["days"]
+    return {"loading": False, "count": len(rows), "traders": len(view["users"]), "days": [d[0], d[-1]] if len(d) > 1 else d,
+            "dayCount": len(d), "history": app_hist.get(app) if days == 0 else None,
+            "pending": pending, "rows": rows, "fetched": view["at"], "error": app_error["msg"]}
+
+
 # ---------- trading style (scalper / day / swing / position) ----------
 
 STYLES_FILE = DATA / "styles.json"
@@ -754,6 +1117,50 @@ def _build_markets():
     return _markets["rows"]
 
 
+# ---------- Ourbit: which Hyperliquid coin is which Ourbit future (for the Ourbit panel) ----------
+# Matched by name, and only kept when the prices agree, so a different coin with the same ticker never gets linked.
+# Hyperliquid's k-coins (kPEPE = 1000 PEPE) match Ourbit's 1000PEPE or PEPE at the right scale.
+OURBIT_ALIAS = {"GOLD": ["XAU", "XAUT"], "SP500": ["SPX500", "SPX"], "PLATINUM": ["XPT"], "PALLADIUM": ["XPD"],
+                "PUMP": ["PUMPFUN"], "TRUMP": ["TRUMPSOL", "TRUMPOFFICIAL"], "NEIRO": ["NEIROCTO"], "CL": ["WTI", "USOIL"]}
+_ourbit = {"at": 0, "map": {}}
+
+
+def ourbit_match(markets, contracts, tickers):
+    price = {t["symbol"]: t.get("lastPrice") for t in tickers}
+    by_base = {}
+    for c in contracts:
+        if c.get("settleCoin") == "USDT" and c.get("quoteCoin") == "USDT" and not c.get("isHidden") and c.get("state") == 0:
+            by_base.setdefault(str(c.get("baseCoin", "")).upper(), []).append(c["symbol"])
+    out = {}
+    for m in markets:
+        name, k = m["coin"].split(":")[-1], 1
+        if re.match(r"^k[A-Z]", name):
+            name, k = name[1:], 1000
+        name = name.upper()
+        for base in [name] + OURBIT_ALIAS.get(name, []) + ["1000" + name]:
+            mult = 1000 if base.startswith("1000") and base != name else 1
+            sym = next((x for x in by_base.get(base, []) if price.get(x) and m.get("px")
+                        and 0.8 < (m["px"] / k) / (price[x] / mult) < 1.25), None)
+            if sym:
+                out[m["coin"]] = sym
+                break
+    return out
+
+
+def ourbit_map():
+    if time.time() - _ourbit["at"] > 3600:
+        def get(path):
+            req = urllib.request.Request("https://futures.ourbit.com/api/v1/contract/" + path, headers={"User-Agent": "PerpDesk"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return json.loads(r.read().decode("utf-8"))["data"]
+        try:
+            _ourbit.update(at=time.time(), map=ourbit_match(all_markets(), get("detail"), get("ticker")))
+        except Exception as e:
+            print("Ourbit list:", e, flush=True)
+            _ourbit["at"] = time.time() - 3000           # try again in 10 minutes
+    return _ourbit["map"]
+
+
 # ---------- prices for the Tail calculator ----------
 
 _mids = {"at": 0, "data": {}}
@@ -1033,6 +1440,148 @@ def whale_worker():
         time.sleep(60)
 
 
+# Every pump.fun and fomo trader ever seen, whatever their size: their open positions go into the Matrix's liquidation map
+# too. Hyperliquid has no way to read many accounts at once, so it's one per second, in turns. Next up is whoever has
+# waited longest, where open positions count 6x and trading in the last 7 days 3x. Never-read accounts go first if they
+# traded in the last 7 days; older ones are worked in as if unread for 6 hours, so the active ones keep getting re-read.
+APP_POS_FILE = DATA / "app-positions.json"
+app_pos = {}       # addr -> {coin: [side, value, liq]} for app traders holding positions
+app_val = {}       # addr -> account value (perps plus spot)
+app_read = {}      # addr -> when last read
+app_sweep = {"total": 0, "read": 0}
+
+
+def app_traders_all():
+    """addr -> last trade time, and addr -> app names, for every pump.fun and fomo trader ever seen (the last 7 days
+    until the all-time list has downloaded)."""
+    last, tags = {}, {}
+    for app, info in APPS.items():
+        idx = alltime_index.get(app) or {a: u["t"] for a, u in (app_views.get((app, 7)) or {}).get("users", {}).items()}
+        for a, t in idx.items():
+            last[a] = max(last.get(a, 0), t)
+            tags.setdefault(a, []).append(info["name"])
+    return last, tags
+
+
+def app_history_worker():
+    """Keeps the 7-day and all-time lists up to date (new days come out daily, about a day late)."""
+    while True:
+        for app in APPS:
+            load_app(app, 7)
+        for app in APPS:
+            load_app(app, 0)
+        time.sleep(3 * 3600)
+
+
+def app_sweep_worker():
+    saved = read_json(APP_POS_FILE, {})
+    app_pos.update(saved.get("pos", {})); app_val.update(saved.get("value", {})); app_read.update(saved.get("read", {}))
+    while True:
+        last, _ = app_traders_all()
+        with mx_lock:
+            skip = set(whales["pos"])
+        cand = [a for a in last if a not in skip and a not in wallets]   # those two are read elsewhere already
+        app_sweep["total"] = len(cand)
+        app_sweep["read"] = sum(1 for a in cand if a in app_read)
+        if not cand:
+            time.sleep(60)
+            continue
+        t = time.time()
+
+        def prio(a):
+            active = t - last[a] < 7 * 86400
+            if a not in app_read:
+                return 1e12 + last[a] if active else 6 * 3600 * 6
+            return (t - app_read[a]) * (6 if a in app_pos else 3 if active else 1)
+        for a in sorted(cand, key=prio, reverse=True)[:200]:
+            try:                               # positions only (one request, half the cost of a full account read)
+                st = post({"type": "clearinghouseState", "user": a}, retries=1)
+                pos = {}
+                for ap in st.get("assetPositions", []):
+                    p = ap["position"]
+                    sz = float(p["szi"])
+                    if sz:
+                        pos[p["coin"]] = [1 if sz > 0 else -1, abs(float(p["positionValue"])),
+                                          float(p["liquidationPx"]) if p.get("liquidationPx") else None]
+                with mx_lock:
+                    if pos:
+                        app_pos[a] = pos
+                    else:
+                        app_pos.pop(a, None)
+                    app_val[a] = float((st.get("marginSummary") or {}).get("accountValue") or 0)
+                if a not in app_read:
+                    app_sweep["read"] += 1
+                app_read[a] = time.time()
+            except Exception:
+                time.sleep(10)
+            time.sleep(1.0)
+        keep = set(cand)                       # forget traders who dropped out of the 7-day lists
+        with mx_lock:
+            for d in (app_pos, app_val):
+                for a in [a for a in d if a not in keep]:
+                    d.pop(a, None)
+        for a in [a for a in app_read if a not in keep]:
+            app_read.pop(a, None)
+        app_sweep["read"] = sum(1 for a in cand if a in app_read)
+        APP_POS_FILE.write_text(json.dumps({"pos": app_pos, "value": app_val, "read": app_read}), encoding="utf-8")
+
+
+def find_position(q):
+    """Find whoever holds a position like the one on a share card (coin, side, size, optionally leverage and the card's
+    price). Searches every position Perp Desk knows: $1M+ accounts, pump.fun and fomo traders, your tracked wallets.
+    The closest few are re-read live, so the answer uses their exact size and leverage."""
+    coin, side = q.get("coin", "").strip(), 1 if q.get("side", "LONG").upper() == "LONG" else -1
+    try:
+        size = float(q.get("size") or 0)
+        card_px = float(q.get("price") or 0)
+        lev = float(q.get("lev") or 0)
+    except ValueError:
+        return {"error": "Size, price and leverage need to be numbers."}
+    if not coin or size <= 0:
+        return {"error": "Fill in the coin and the size."}
+    mid = None
+    try:
+        mid = float(all_mids().get(coin) or 0) or None
+    except Exception:
+        pass
+    want = size * (mid / card_px) if mid and card_px else size     # what that position is worth now
+    norm = lambda c: c.split(":")[-1].upper()      # cards show "NVDA" for xyz:NVDA
+    known = {}
+    with mx_lock:
+        for book in (whales["pos"], app_pos):
+            for a, ps in book.items():
+                for c, p in ps.items():
+                    if norm(c) == norm(coin) and p[0] == side:
+                        known[a] = p[1]
+    with lock:
+        for a, snap in snapshots.items():
+            for c, p in (snap.get("positions") or {}).items():
+                if a in wallets and norm(c) == norm(coin) and (1 if p["side"] == "LONG" else -1) == side:
+                    known[a] = p["value"]
+    near = sorted(known, key=lambda a: abs(known[a] - want) / want)[:8]
+    near = [a for a in near if abs(known[a] - want) / want < 0.35]
+    _, tags = app_traders_all()
+    out = []
+    for a in near:                       # live re-read: exact size, entry and leverage
+        try:
+            st = post({"type": "clearinghouseState", "user": a}, retries=1)
+        except Exception:
+            continue
+        for ap in st.get("assetPositions", []):
+            p = ap["position"]
+            szi = float(p["szi"])
+            if norm(p["coin"]) != norm(coin) or not szi or (szi > 0) != (side > 0):
+                continue
+            val, l = abs(float(p["positionValue"])), (p.get("leverage") or {}).get("value")
+            off = abs(abs(szi) - size / card_px) / (size / card_px) if card_px else abs(val - want) / want
+            out.append({"address": a, "coin": p["coin"], "apps": tags.get(a, []), "tracked": a in wallets, "value": val, "size": abs(szi),
+                        "entry": float(p["entryPx"]), "lev": l, "levType": (p.get("leverage") or {}).get("type"),
+                        "off": off, "levMatch": bool(lev and l and abs(l - lev) < 0.5)})
+    out.sort(key=lambda x: (not x["levMatch"] if lev else False, x["off"]))
+    return {"coin": coin, "want": want, "searched": len(known), "rows": out,
+            "appScan": {"total": app_sweep["total"], "read": app_sweep["read"]}}
+
+
 _mx_cache = {}   # (kind, coin, extra) -> (at, data)
 
 
@@ -1157,13 +1706,17 @@ def mx_coin(c, win, mkt):
         signal = {"id": 0, "name": "No clear setup", "lean": 0, "leanText": "Neutral", "match": "none",
                   "meaning": "Price, OI, CVD and funding don't line up with any row right now."}
     signal.pop("need", None)
-    # liquidation map from the positions we can see: $1M+ accounts plus your tracked wallets
+    # liquidation map from the positions we can see: $1M+ accounts, pump.fun and fomo traders, and your tracked wallets
     pos = []
     with mx_lock:
         for a, ps in whales["pos"].items():
             p = ps.get(c)
             if p:
                 pos.append((p[0], p[1], p[2], True))
+        for a, ps in app_pos.items():
+            p = ps.get(c)
+            if p and a not in whales["pos"] and a not in wallets:
+                pos.append((p[0], p[1], p[2], app_val.get(a, 0) >= WHALE_MIN))
     with lock:
         tracked = [(a, s) for a, s in snapshots.items() if a in wallets]
     t_long = t_short = 0.0
@@ -1242,6 +1795,7 @@ def matrix_view(win):
             "table": [{k: r[k] for k in ("id", "name", "need", "lean", "leanText", "meaning")} for r in MX_ROWS],
             "whaleScan": {"done": whales["done"], "total": whales["total"], "sweepDone": whales["sweepDone"],
                           "accounts": len(whales["pos"])},
+            "appScan": {"total": app_sweep["total"], "read": app_sweep["read"], "accounts": len(app_pos)},
             "feed": {"live": mx["wsLive"], "error": mx["wsError"]}, "now": time.time()}
 
 
@@ -1306,6 +1860,19 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, src.read_bytes(), "application/javascript; charset=utf-8")
         if url.path == "/favicon.ico":
             return self.send(200, (HERE / "assets" / "perp-desk.ico").read_bytes(), "image/x-icon")
+        if url.path == "/api/find-position":
+            return self.send(200, find_position(q))
+        m = re.fullmatch(r"/fomo-card/(profile|perp-position)/([A-Za-z0-9_-]{1,64})", url.path)
+        if m:                                         # fomo's public share cards, fetched here so the page can crop the picture
+            try:
+                req = urllib.request.Request(f"https://image-renderer.fomo.cloud/og/{m[1]}/{m[2]}/card.png",
+                                             headers={"User-Agent": "PerpDesk"})
+                with urllib.request.urlopen(req, timeout=20) as r:
+                    return self.send(200, r.read(), "image/png", cache="max-age=600")
+            except Exception:
+                return self.send(404, {"error": "No fomo card for that."})
+        if url.path in ("/apps/pump.png", "/apps/fomo.png"):      # pump.fun / fomo logos for their labels
+            return self.send(200, (HERE / "assets" / ("app-" + url.path[6:])).read_bytes(), "image/png", cache="max-age=86400")
         if url.path == "/icon.png":
             return self.send(200, (HERE / "assets" / "perp-desk-icon-preview.png").read_bytes(), "image/png")
         if url.path.startswith("/avatar/"):
@@ -1349,6 +1916,8 @@ class Handler(BaseHTTPRequestHandler):
             if not data:
                 return self.send(404, {"error": "no logo"}, cache="max-age=600")
             return self.send(200, data, ctype if ctype.startswith("image/") and "svg" not in ctype else "image/png", cache="max-age=604800")
+        if url.path == "/api/ourbit-map":
+            return self.send(200, {"map": ourbit_map()})
         if url.path == "/api/markets":
             try:
                 _, order = coin_groups()
@@ -1398,12 +1967,26 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(502, {"error": str(e)[:200]})
             return self.send(200, rows)
         if url.path == "/api/trade-fills":
+            # newest first: their latest 2000 fills, then older pages back to `start` if those don't reach it (Hyperliquid
+            # sends 2000 per call), so busy wallets' recent trades are never cut off
             try:
-                fills = post({"type": "userFillsByTime", "user": q.get("address", "").lower(),
-                              "startTime": int(float(q["start"]))})
+                start, coin = int(float(q["start"])), q.get("coin")
+                user = q.get("address", "").lower()
+                fills = post({"type": "userFills", "user": user})
+                if len(fills) >= 2000 and fills[-1]["time"] > start:
+                    stop, s0 = fills[-1]["time"] - 1, start
+                    for _ in range(4):
+                        page = post({"type": "userFillsByTime", "user": user, "startTime": s0, "endTime": stop})
+                        fills += page
+                        if len(page) < 2000:
+                            break
+                        s0 = page[-1]["time"] + 1
             except Exception as e:
                 return self.send(502, {"error": str(e)[:200]})
-            return self.send(200, [f for f in fills if f.get("coin") == q.get("coin")])
+            seen = set()
+            out = [f for f in fills if f.get("coin") == coin and f["time"] >= start
+                   and not (f.get("tid") in seen or seen.add(f.get("tid")))]
+            return self.send(200, sorted(out, key=lambda f: f["time"]))
         if url.path == "/api/avatar-catalog":
             try:
                 return self.send(200, avatar_catalog(refresh=q.get("refresh") == "1"))
@@ -1411,6 +1994,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(502, {"error": "Couldn't load the picture catalog: " + str(e)[:150]})
         if url.path == "/api/leaderboard":
             return self.send(200, leaderboard_query(q))
+        if url.path == "/api/app-traders":
+            return self.send(200, app_traders_query(q))
+        if url.path == "/api/app-tags":                 # every pump.fun / fomo trader ever seen (for Order Flow's labels)
+            by_app = {info["name"]: list(alltime_index.get(app) or (app_views.get((app, 7)) or {}).get("users", {}))
+                      for app, info in APPS.items()}
+            return self.send(200, {"apps": by_app, "ready": all(a in alltime_index and a not in app_hist for a in APPS)})
         if url.path == "/api/matrix":
             try:
                 return self.send(200, matrix_view(int(q.get("window") or 240)))
@@ -1590,6 +2179,10 @@ def main():
         if st.get("style") and not st.get("trips") and (st.get("holdMin") or 0) < 1440:
             st["style"] = ""
     threading.Thread(target=style_worker, daemon=True).start()
+    threading.Thread(target=acct_worker, daemon=True).start()
+    threading.Thread(target=app_history_worker, daemon=True).start()
+    threading.Thread(target=alltime_janitor, daemon=True).start()
+    threading.Thread(target=app_sweep_worker, daemon=True).start()
     threading.Thread(target=all_markets, daemon=True).start()      # warm the Monitor's coin list
     mx_load()                                                       # Matrix: recorded OI / funding / CVD + whale positions
     for fn in (mx_sampler, mx_trades, whale_worker):
