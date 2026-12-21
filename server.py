@@ -64,7 +64,8 @@ PORT = int(os.environ.get("PERP_DESK_PORT", "8787"))
 
 DEFAULTS = {"poll_seconds": 20, "min_position_usd": 5000, "min_change_pct": 25, "toast": True,
             "telegram_bot_token": "", "telegram_chat_id": "",
-            "sound_long": "beep", "sound_short": "beep", "sound_volume": 0.6}
+            "sound_long": "beep", "sound_short": "beep", "sound_volume": 0.6,
+            "trade_remote": False, "trade_remote_max_usd": 0}
 
 lock = threading.RLock()
 wallets = {}        # addr -> label
@@ -920,26 +921,45 @@ def style_worker():
 
 # ---------- Tailscale ----------
 
-_ts_url = {"value": None, "at": 0}
+_ts = {"info": None, "at": 0}
+_ts_lock = threading.Lock()
 
 
-def tailnet_url():
-    """https://<this-pc>.<tailnet>.ts.net:<port>, the address `tailscale serve` publishes, or ''."""
-    if _ts_url["value"] is not None and time.time() - _ts_url["at"] < 600:
-        return _ts_url["value"]
-    url = ""
+def ts_info(max_age=600):
+    """What `tailscale status` says about this PC: its address, the names it answers to, the Tailscale login that owns
+    it and the names of the other devices (by Tailscale IP). Empty when Tailscale isn't running."""
+    with _ts_lock:
+        if _ts["info"] is not None and time.time() - _ts["at"] < max_age:
+            return _ts["info"]
+    info = {"url": "", "names": set(), "owner": "", "peers": {}}
     for exe in ("tailscale", r"C:\Program Files\Tailscale\tailscale.exe"):
         try:
             out = subprocess.run([exe, "status", "--json"], capture_output=True, text=True, timeout=8,
                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
-            name = (json.loads(out).get("Self") or {}).get("DNSName", "").rstrip(".")
-            if name:
-                url = f"https://{name}:{PORT}"
-                break
+            st = json.loads(out)
         except Exception:
             continue
-    _ts_url.update(value=url, at=time.time())
-    return url
+        me = st.get("Self") or {}
+        name = me.get("DNSName", "").rstrip(".").lower()
+        if not name:
+            continue
+        info["url"] = f"https://{name}:{PORT}"
+        info["names"] = {name, name.split(".")[0], *(ip.lower() for ip in me.get("TailscaleIPs") or [])}
+        info["owner"] = str(((st.get("User") or {}).get(str(me.get("UserID"))) or {}).get("LoginName") or "").lower()
+        for p in (st.get("Peer") or {}).values():
+            for ip in p.get("TailscaleIPs") or []:
+                info["peers"][ip] = p.get("DNSName", "").split(".")[0] or p.get("HostName") or ip    # iPhones call themselves "localhost"
+        for ip in me.get("TailscaleIPs") or []:
+            info["peers"][ip] = name.split(".")[0]
+        break
+    with _ts_lock:
+        _ts.update(info=info, at=time.time())
+    return info
+
+
+def tailnet_url():
+    """https://<this-pc>.<tailnet>.ts.net:<port>, the address `tailscale serve` publishes, or ''."""
+    return ts_info()["url"]
 
 
 # ---------- pictures ----------
@@ -2009,12 +2029,19 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 return self.send(502, {"error": str(e)[:200]})
         if url.path == "/api/trade":
-            if self.headers.get("Tailscale-User-Login") or self.headers.get("X-Forwarded-For"):
-                return self.send(200, {"remote": True})
+            who = trade_who(self)
+            gate = trade_gate(self, write=False)
+            if gate and gate[2] == "host":
+                return self.send(gate[0], {"error": gate[1]})
+            if gate:            # another device that may not trade: say why, show nothing about the account
+                return self.send(200, {"remote": True, "locked": gate[2], "message": gate[1], "device": who["device"]})
             try:
-                return self.send(200, trade_account(q.get("coin", "")))
+                out = trade_account(q.get("coin", ""))
             except Exception as e:
                 return self.send(502, {"error": str(e)})
+            out["remoteTrading"] = trade_remote_view(who)
+            out["remote"] = who["remote"]
+            return self.send(200, out)
         if url.path == "/api/update":
             return self.send(200, update_status())
         if url.path == "/api/info":
@@ -2049,6 +2076,45 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 return self.send(400, {"error": str(e)[:200]})
             return self.send(200, {"ok": True})
+        if path.startswith("/api/trade/"):          # not under the lock: orders wait on Hyperliquid
+            gate = trade_gate(self, write=True)
+            who, act = trade_who(self), path[len("/api/trade/"):]
+            if gate:
+                if who["remote"] and gate[2] in ("login", "off") and act != "remote":
+                    trade_log(who, act, trade_detail(act, b), False, "refused: " + gate[1])
+                return self.send(gate[0], {"error": gate[1], "locked": gate[2]})
+            if act not in ("setup", "forget", "order", "close", "cancel", "leverage", "remote"):
+                return self.send(404, {"error": "not found"})
+            detail = trade_detail(act, b)
+            cap = float(load_config().get("trade_remote_max_usd") or 0) if who["remote"] else 0
+            try:
+                if act == "setup":
+                    res = trade_setup(b)
+                elif act == "forget":
+                    TRADE_FILE.unlink(missing_ok=True)
+                    res = {"ok": True}
+                elif act == "order":
+                    res = trade_order(b, cap=cap)
+                elif act == "close":
+                    res = trade_close(str(b.get("coin") or ""), float(b.get("slippage") or 3))
+                elif act == "cancel":
+                    res = trade_cancel(str(b.get("coin") or ""), b.get("oid"))
+                elif act == "remote":
+                    res = trade_remote_set(b, who)
+                else:
+                    a = trade_asset(str(b.get("coin") or ""))
+                    lev = max(1, min(int(b.get("leverage") or 1), a["maxLev"]))
+                    trade_send({"type": "updateLeverage", "asset": a["asset"], "isCross": bool(b.get("cross", True)) and not a["onlyIsolated"], "leverage": lev})
+                    res = {"ok": True, "leverage": lev}
+            except (RuntimeError, ValueError, OSError) as e:
+                trade_log(who, act, detail, False, e)
+                return self.send(400, {"error": str(e)})
+            except Exception as e:
+                trade_log(who, act, detail, False, e)
+                return self.send(502, {"error": "Couldn't reach Hyperliquid: " + str(e)})
+            errs = [s["error"] for s in res.get("statuses") or [] if s.get("error")] if isinstance(res, dict) else []
+            trade_log(who, act, detail, not errs, "; ".join(errs))
+            return self.send(200, res)
         with lock:
             if path == "/api/wallets/add":
                 addr = (b.get("address") or "").strip().lower()
@@ -2146,31 +2212,6 @@ class Handler(BaseHTTPRequestHandler):
                         os._exit(0)
                 threading.Timer(0.3, bye).start()
                 return self.send(200, {"ok": True})
-            if path.startswith("/api/trade/"):
-                if self.headers.get("Tailscale-User-Login") or self.headers.get("X-Forwarded-For"):
-                    return self.send(403, {"error": "Trading only works on the computer Perp Desk runs on."})
-                try:
-                    if path == "/api/trade/setup":
-                        return self.send(200, trade_setup(b))
-                    if path == "/api/trade/forget":
-                        TRADE_FILE.unlink(missing_ok=True)
-                        return self.send(200, {"ok": True})
-                    if path == "/api/trade/order":
-                        return self.send(200, trade_order(b))
-                    if path == "/api/trade/close":
-                        return self.send(200, trade_close(str(b.get("coin") or ""), float(b.get("slippage") or 3)))
-                    if path == "/api/trade/cancel":
-                        return self.send(200, trade_cancel(str(b.get("coin") or ""), b.get("oid")))
-                    if path == "/api/trade/leverage":
-                        a = trade_asset(str(b.get("coin") or ""))
-                        lev = max(1, min(int(b.get("leverage") or 1), a["maxLev"]))
-                        trade_send({"type": "updateLeverage", "asset": a["asset"], "isCross": bool(b.get("cross", True)) and not a["onlyIsolated"], "leverage": lev})
-                        return self.send(200, {"ok": True, "leverage": lev})
-                except (RuntimeError, ValueError, OSError) as e:
-                    return self.send(400, {"error": str(e)})
-                except Exception as e:
-                    return self.send(502, {"error": "Couldn't reach Hyperliquid: " + str(e)})
-                return self.send(404, {"error": "not found"})
             if path in ("/api/update/check", "/api/update/apply", "/api/update/token"):
                 if self.headers.get("Tailscale-User-Login") or self.headers.get("X-Forwarded-For"):
                     return self.send(403, {"error": "Update Perp Desk from the computer it runs on."})
@@ -2556,7 +2597,7 @@ def trade_statuses(resp):
     return out
 
 
-def trade_order(b):
+def trade_order(b, cap=0):
     coin = str(b.get("coin") or "")
     a = trade_asset(coin)
     buy = b.get("side") == "buy"
@@ -2564,19 +2605,23 @@ def trade_order(b):
     if size <= 0:
         raise RuntimeError("The size rounds to 0. Use a bigger size.")
     reduce = bool(b.get("reduceOnly"))
-    if b.get("leverage"):
-        lev = max(1, min(int(b["leverage"]), a["maxLev"]))
-        cross = bool(b.get("cross", True)) and not a["onlyIsolated"]
-        trade_send({"type": "updateLeverage", "asset": a["asset"], "isCross": cross, "leverage": lev})
     if b.get("type") == "limit":
         px = round_px(float(b.get("price") or 0), a["szd"])
         if px <= 0:
             raise RuntimeError("Enter a limit price.")
         tif = b.get("tif") if b.get("tif") in ("Gtc", "Ioc", "Alo") else "Gtc"
+        ref = px
     else:
         slip = min(max(float(b.get("slippage") or 3), 0.1), 10) / 100
-        mid = trade_mid(coin, a["dex"])
-        px, tif = round_px(mid * (1 + slip) if buy else mid * (1 - slip), a["szd"]), "Ioc"
+        ref = trade_mid(coin, a["dex"])
+        px, tif = round_px(ref * (1 + slip) if buy else ref * (1 - slip), a["szd"]), "Ioc"
+    if cap and not reduce and size * ref > cap:     # checked before anything is sent, leverage included
+        raise RuntimeError(f"Orders from other devices are limited to {money(cap)} (this one is {money(size * ref)}). "
+                           "Change the limit on the PC Perp Desk runs on.")
+    if b.get("leverage"):
+        lev = max(1, min(int(b["leverage"]), a["maxLev"]))
+        cross = bool(b.get("cross", True)) and not a["onlyIsolated"]
+        trade_send({"type": "updateLeverage", "asset": a["asset"], "isCross": cross, "leverage": lev})
     orders = [{"a": a["asset"], "b": buy, "p": float_to_wire(px), "s": float_to_wire(size), "r": reduce, "t": {"limit": {"tif": tif}}}]
     for kind in ("tp", "sl"):          # take profit / stop loss: market orders that close the position when hit
         trig = float(b.get(kind) or 0)
@@ -2674,6 +2719,166 @@ def trade_cancel(coin, oid):
     if st and st[0].get("error"):
         raise RuntimeError(st[0]["error"])
     return {"ok": True}
+
+
+# ---------- Trade from other devices (through Tailscale), with safeguards ----------
+# Off until you turn it on from the PC Perp Desk runs on. When it's on, only devices signed in to the same Tailscale
+# account as that PC can trade (tagged devices and Funnel visitors carry no login, so they never can), orders can be
+# capped at a dollar amount, every trade action is logged (and sent to Telegram when it comes from another device),
+# and any device can turn it back off, but only the PC can turn it on. Every trade request, local or not, also has to
+# come from Perp Desk's own page: a custom header (which makes browsers ask first, and Perp Desk never says yes to
+# other sites) plus Host / Origin checks, so a web page open in your browser can't send orders to Perp Desk.
+TRADE_LOG = DATA / "trade-log.jsonl"
+_trade_log_lock = threading.Lock()
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+def is_remote(h):
+    """True for requests that came through `tailscale serve` (it adds these headers; Perp Desk only listens on 127.0.0.1)."""
+    return bool(h.headers.get("Tailscale-User-Login") or h.headers.get("X-Forwarded-For"))
+
+
+def _host_only(v):
+    v = (v or "").strip().lower()
+    if v.startswith("["):                       # [::1]:8787
+        return v[1:v.find("]")] if "]" in v else v
+    return v.rsplit(":", 1)[0] if v.count(":") == 1 else v
+
+
+def trade_who(h):
+    """Who is asking: {'remote': bool, 'login', 'device', 'ip'}."""
+    if not is_remote(h):
+        return {"remote": False, "login": "", "device": "this PC", "ip": "127.0.0.1"}
+    ip = (h.headers.get("X-Forwarded-For") or "").split(",")[-1].strip()     # the last hop is the one tailscale serve added
+    peers = ts_info()["peers"]
+    if ip and ip not in peers:
+        peers = ts_info(max_age=30)["peers"]        # a device that joined after the last look
+    return {"remote": True, "login": (h.headers.get("Tailscale-User-Login") or "").strip().lower(),
+            "device": peers.get(ip) or ip or "unknown device", "ip": ip}
+
+
+def trade_gate(h, write):
+    """None when this request may use the Trade tab, else (status, message, reason)."""
+    host = _host_only(h.headers.get("Host"))
+    remote = is_remote(h)
+    ts = ts_info() if remote or host not in LOCAL_HOSTS else None
+    if ts is not None and remote and not ts["owner"]:
+        ts = ts_info(max_age=30)                    # Tailscale may have started after Perp Desk
+    if host not in LOCAL_HOSTS and not (ts and host in ts["names"]):
+        return 403, "Perp Desk doesn't trade for that address.", "host"
+    if remote and host in LOCAL_HOSTS:
+        return 403, "Perp Desk doesn't trade for that address.", "host"
+    if write:
+        if h.headers.get("X-Perp-Desk") != "1":
+            return 403, "Trade requests have to come from Perp Desk's own page.", "origin"
+        origin = (h.headers.get("Origin") or "").strip().lower()
+        if origin and origin != "null" and _host_only(origin.split("://", 1)[-1]) != host:
+            return 403, "Trade requests have to come from Perp Desk's own page.", "origin"
+        if h.headers.get("Sec-Fetch-Site") not in (None, "same-origin", "none"):
+            return 403, "Trade requests have to come from Perp Desk's own page.", "origin"
+    if not remote:
+        return None
+    cfg = load_config()
+    who = (h.headers.get("Tailscale-User-Login") or "").strip().lower()
+    if not who or not ts["owner"] or who != ts["owner"]:
+        return 403, ("Only devices signed in to the same Tailscale account as the PC Perp Desk runs on can trade"
+                     + (f" ({ts['owner']})." if ts["owner"] else ".")), "login"
+    if not cfg.get("trade_remote"):
+        return 403, "Trading from other devices is off. Turn it on in the Trade tab on the PC Perp Desk runs on.", "off"
+    return None
+
+
+def trade_log(who, action, detail, ok, error=""):
+    row = {"t": time.time(), "remote": who["remote"], "login": who["login"], "device": who["device"], "ip": who["ip"],
+           "action": action, "detail": detail, "ok": ok, "error": str(error)[:300]}
+    with _trade_log_lock:
+        try:
+            with TRADE_LOG.open("a", encoding="utf-8") as f:
+                f.write(json.dumps(row) + "\n")
+            if TRADE_LOG.stat().st_size > 2_000_000:        # keep the newest ~half when it gets big
+                lines = TRADE_LOG.read_text(encoding="utf-8").splitlines()
+                TRADE_LOG.write_text("\n".join(lines[len(lines) // 2:]) + "\n", encoding="utf-8")
+        except OSError:
+            pass
+    if who["remote"]:
+        text = (f"Perp Desk: {action} from {who['device']} ({who['login'] or 'no login'}) — {detail}"
+                + ("" if ok else f" — FAILED: {str(error)[:200]}"))
+        threading.Thread(target=telegram, args=(load_config(), text), daemon=True).start()
+        try:                                        # and on the PC itself, so whoever's there sees it too
+            windows_toast(f"Perp Desk: trade from {who['device']}", detail + ("" if ok else " (refused or failed)"))
+        except Exception:
+            pass
+
+
+def trade_log_rows(n=15):
+    try:
+        lines = TRADE_LOG.read_text(encoding="utf-8").splitlines()[-n:]
+    except OSError:
+        return []
+    out = []
+    for l in reversed(lines):
+        try:
+            out.append(json.loads(l))
+        except ValueError:
+            pass
+    return out
+
+
+def trade_detail(path, b):
+    """A one-line description of a trade request, for the log (never fails, whatever the request holds)."""
+    try:
+        return _trade_detail(path, b)
+    except Exception:
+        return path
+
+
+def _trade_detail(path, b):
+    coin = str(b.get("coin") or "")
+    if path == "order":
+        what = f"{'Long' if b.get('side') == 'buy' else 'Short'} {b.get('size')} {coin} " + \
+               (f"limit {b.get('price')}" if b.get("type") == "limit" else "market")
+        extra = [f"{k} {b.get(k)}" for k in ("tp", "sl", "leverage") if b.get(k)] + (["reduce only"] if b.get("reduceOnly") else [])
+        return what + (" (" + ", ".join(extra) + ")" if extra else "")
+    if path == "close":
+        return f"close {coin}"
+    if path == "cancel":
+        return f"cancel {coin} order {b.get('oid')}"
+    if path == "leverage":
+        return f"{coin} leverage {b.get('leverage')}x {'cross' if b.get('cross', True) else 'isolated'}"
+    if path == "setup":
+        return "connect API wallet for " + str(b.get("account") or "")[:42]
+    if path == "remote":
+        parts = []
+        if "enabled" in b:
+            parts.append(("turn ON" if b.get("enabled") else "turn OFF") + " trading from other devices")
+        if "maxUsd" in b:
+            cap = float(b.get("maxUsd") or 0)
+            parts.append(f"order limit {money(cap)}" if cap > 0 else "no order limit")
+        return ", ".join(parts) or "remote trading settings"
+    return path
+
+
+def trade_remote_view(who):
+    """What the page shows about trading from other devices."""
+    cfg, ts = load_config(), ts_info()
+    return {"enabled": bool(cfg.get("trade_remote")), "maxUsd": float(cfg.get("trade_remote_max_usd") or 0),
+            "owner": ts["owner"], "tailscale": bool(ts["url"]), "here": who["device"], "remote": who["remote"],
+            "log": trade_log_rows()}
+
+
+def trade_remote_set(b, who):
+    cfg = load_config()
+    if "enabled" in b:
+        on = bool(b["enabled"])
+        if on and who["remote"]:
+            raise RuntimeError("Trading from other devices can only be turned on from the PC Perp Desk runs on.")
+        cfg["trade_remote"] = on
+    if "maxUsd" in b:
+        if who["remote"]:
+            raise RuntimeError("The order limit can only be changed on the PC Perp Desk runs on.")
+        cfg["trade_remote_max_usd"] = max(0.0, float(b.get("maxUsd") or 0))
+    save_config(cfg)
+    return {"ok": True, "remoteTrading": trade_remote_view(who)}
 
 
 # ---------- updates: bring this copy up to date with the main branch on GitHub ----------

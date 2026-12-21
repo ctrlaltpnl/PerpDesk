@@ -468,6 +468,13 @@ tr.wgroup.fav b { color: #ffd400; }
 .td-setup h3 { margin: 0 0 10px; font: 800 16px var(--display); letter-spacing: .5px; }
 .td-setup ol { margin: 8px 0 14px; padding-left: 20px; line-height: 1.6; }
 .td-setup .field { width: 100%; margin-bottom: 10px; }
+.td-remote { border-top: 2px dashed var(--line, #333); margin-top: 14px; padding-top: 12px; }
+.td-remote h4 { margin: 0 0 6px; font: 800 13px var(--display); letter-spacing: .5px; }
+.td-remote .td-row { margin: 8px 0; }
+.td-remote input[type=number] { width: 110px; background: var(--soft); color: var(--ink); border: 2px solid #000; padding: 4px 6px; font: 600 12px var(--mono); }
+.td-log { max-height: 180px; overflow: auto; font: 500 11px var(--mono); color: var(--grey); display: grid; grid-template-columns: auto auto 1fr; gap: 2px 10px; margin-top: 6px; }
+.td-log b { color: var(--ink); font-weight: 700; }
+.td-via { font: 700 11px var(--mono); color: #000; background: var(--warn, #f5c518); border: 2px solid #000; padding: 1px 6px; }
 .td-bar { display: flex; align-items: center; gap: 14px; padding: 10px 14px; margin-bottom: 12px; flex-wrap: wrap; overflow: visible; }
 .td-coin { display: flex; align-items: center; gap: 8px; }
 .td-coin input { width: 150px; font: 800 15px var(--display); letter-spacing: .5px; background: var(--soft); color: var(--ink); border: 2px solid #000; padding: 4px 8px; }
@@ -804,7 +811,7 @@ tr.wgroup.fav b { color: #ffd400; }
           <label class="td-chk"><input type="checkbox" id="tdReduce"> Reduce only (only shrinks a position)</label>
           <div class="td-sum" id="tdSum"></div>
           <button type="submit" class="btn td-go buy" id="tdGo">Long</button>
-          <p class="hint td-note">Every order asks you to confirm first. Orders are signed on this computer with your API wallet and sent straight to Hyperliquid.</p>
+          <p class="hint td-note" id="tdNote">Every order asks you to confirm first. Orders are signed on this computer with your API wallet and sent straight to Hyperliquid.</p>
         </form>
       </div>
       <div class="card td-lists">
@@ -871,7 +878,7 @@ const marginOf = x => x.margin > 0 ? x.margin : (x.value && x.lev ? x.value / x.
 function ago(t, now) { if (!t) return "–"; const s = Math.max(0, (now || Date.now()/1000) - t);
   return s < 60 ? Math.floor(s)+"s" : s < 3600 ? Math.floor(s/60)+"m" : s < 86400 ? Math.floor(s/3600)+"h" : Math.floor(s/86400)+"d"; }
 async function api(path, body) {
-  const r = await fetch(path, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : {});
+  const r = await fetch(path, body ? {method:"POST", headers:{"Content-Type":"application/json", "X-Perp-Desk":"1"}, body:JSON.stringify(body)} : {});
   const j = r.headers.get("content-type")?.includes("json") ? await r.json() : await r.text();
   if (!r.ok) throw new Error(j.error || r.statusText); return j;
 }
@@ -2417,8 +2424,9 @@ setInterval(() => { if (tab === "trade" && !document.hidden && td.a && td.a.setu
 function tdSetupHtml(a) {
   if (a.web) return `<div class="card td-setup"><h3>Trade from Perp Desk</h3><p class="hint">Trading works in the Perp Desk app on your computer (Windows or Mac),
     where your API wallet's key stays on that computer. The website can't hold a trading key safely, so it doesn't trade.</p></div>`;
-  if (a.remote) return `<div class="card td-setup"><h3>Trade from Perp Desk</h3><p class="hint">Trading only works on the computer Perp Desk runs on,
-    so a key on that computer can't be used from other devices.</p></div>`;
+  if (a.locked) return `<div class="card td-setup"><h3>Trade from Perp Desk</h3><p class="hint">${esc(a.message || "Trading from this device isn't allowed.")}</p>
+    ${a.locked === "off" ? `<p class="hint">On the PC: Trade tab, then <b>🔑 API wallet</b> (or the box under Connect), then <b>Trading from other devices</b>.
+      Only devices signed in to the same Tailscale account can trade, and every order is logged on the PC.</p>` : ""}</div>`;
   return `<div class="card td-setup"><h3>Connect an API wallet to trade</h3>
     <p class="hint">Perp Desk places your Hyperliquid orders with an <b>API wallet</b>: a key that can place and cancel orders for your account
       but can't withdraw or move your money.</p>
@@ -2429,9 +2437,11 @@ function tdSetupHtml(a) {
     ${a.error ? `<p class="hint neg">${esc(a.error)}</p>` : ""}
     <label>Your Hyperliquid account address</label><input class="field" id="tdAcctIn" placeholder="0x…" spellcheck="false" autocomplete="off">
     <label>API wallet private key</label><input class="field" id="tdKeyIn" type="password" placeholder="0x…" spellcheck="false" autocomplete="off">
-    <p class="hint">The key stays on this computer${navigator.userAgent.includes("Windows") ? ", encrypted for your Windows user," : ""} in trade.json next to your wallet list.
+    <p class="hint">${a.remote ? `The key goes once over your Tailscale connection to the PC Perp Desk runs on and is kept there, not on this device.`
+      : `The key stays on this computer${navigator.userAgent.includes("Windows") ? ", encrypted for your Windows user," : ""} in trade.json next to your wallet list.`}
       It's only used to sign orders sent to Hyperliquid, and the page never sees it again. Anyone signed in to this computer as you can trade with it.</p>
-    <div class="row-end" style="justify-content:flex-start"><button class="btn primary" id="tdSave">Connect</button></div></div>`;
+    <div class="row-end" style="justify-content:flex-start"><button class="btn primary" id="tdSave">Connect</button></div>
+    ${a.remoteTrading ? `<div class="td-remote">${tdRemoteHtml(a.remoteTrading)}</div>` : ""}</div>`;
 }
 
 function tdRender() {
@@ -2439,9 +2449,10 @@ function tdRender() {
   const setup = a.setup === true;
   $("#tdSetup").hidden = setup; $("#tdMain").hidden = !setup;
   if (!setup) {
-    if (!$("#tdSetup").dataset.shown || a.error || a.web || a.remote) {
+    if (!$("#tdSetup").dataset.shown || a.error || a.web || a.locked) {
       $("#tdSetup").innerHTML = tdSetupHtml(a); $("#tdSetup").dataset.shown = "1";
       const s = $("#tdSave"); if (s) s.onclick = tdConnect;
+      tdRemoteBind($("#tdSetup"));
     }
     mobHead(); return;
   }
@@ -2454,7 +2465,8 @@ function tdRender() {
   const d = a.dex;
   $("#tdAcct").innerHTML = `<span>Account <b>${money(a.value)}</b></span><span>Withdrawable <b>${money(a.withdrawable)}</b></span>` +
     (d ? `<span>${esc(d.name)} dex <b>${money(d.value)}</b></span>` : "") +
-    `<span title="API wallet ${esc(a.agent || "")}">${esc(short(a.account || ""))}</span>`;
+    `<span title="API wallet ${esc(a.agent || "")}">${esc(short(a.account || ""))}</span>` +
+    (a.remote ? `<span class="td-via" title="Orders are signed on the PC Perp Desk runs on and logged there${(a.remoteTrading || {}).maxUsd ? "; each order is limited to " + money(a.remoteTrading.maxUsd) : ""}">📡 via Tailscale${(a.remoteTrading || {}).maxUsd ? " · max " + money(a.remoteTrading.maxUsd) : ""}</span>` : "");
   // the chart: the same live candles as Monitor, with your favorites' bubbles
   if (td.chartCoin !== td.coin || !monCharts[td.coin] || !$("#tdChartBox").contains(monCharts[td.coin].el)) {
     td.chartCoin = td.coin; $("#tdChartBox").innerHTML = `<div class="mchart-slot" data-mchart="${esc(td.coin)}"></div>`; mountMonCharts();
@@ -2465,6 +2477,9 @@ function tdRender() {
     $("#tdMargin").value = as.cross === false || as.onlyIsolated ? "isolated" : "cross";
     $("#tdMargin").querySelector('[value="cross"]').disabled = !!as.onlyIsolated;
   }
+  $("#tdNote").textContent = a.remote
+    ? "Every order asks you to confirm first. Orders are signed on the PC Perp Desk runs on (the key never comes to this device), logged there, and sent straight to Hyperliquid."
+    : "Every order asks you to confirm first. Orders are signed on this computer with your API wallet and sent straight to Hyperliquid.";
   tdTicket(); tdLists(); mobHead();
 }
 
@@ -2556,6 +2571,7 @@ $("#tdForm").onsubmit = e => {
     slippage: c.slip, reduceOnly: c.reduce, tp: c.tp || undefined, sl: c.sl || undefined,
     leverage: levChange ? c.lev : undefined, cross: levChange ? c.cross : undefined};
   const base = td.coin.replace(/^.*:/, "");
+  const cap = td.a.remote ? (td.a.remoteTrading || {}).maxUsd || 0 : 0, overCap = cap && !c.reduce && c.notional > cap;
   modal(`<h3>Place this order?</h3>
     <div class="td-big ${buy ? "pos" : "neg"}">${buy ? "Long" : "Short"} ${tdFmt(c.size, c.szd)} ${esc(base)}</div>
     <div class="td-conf">
@@ -2565,9 +2581,12 @@ $("#tdForm").onsubmit = e => {
       <span>Margin</span><b>${money(c.margin)}</b>
       ${c.tp ? `<span>Take profit</span><b>${px(c.tp)}</b>` : ""}${c.sl ? `<span>Stop loss</span><b>${px(c.sl)}</b>` : ""}
       ${c.reduce ? "<span>Reduce only</span><b>yes</b>" : ""}
-      <span>Account</span><b>${esc(short(td.a.account))}</b></div>
+      <span>Account</span><b>${esc(short(td.a.account))}</b>
+      ${td.a.remote ? `<span>From</span><b>this device, through Tailscale (logged on the PC)</b>` : ""}</div>
+    ${overCap ? `<p class="hint" style="color:var(--short);font-weight:700">Over the ${money(cap)} limit for orders from other devices.
+      Make it smaller, or raise the limit on the PC Perp Desk runs on.</p>` : ""}
     <p class="hint">Size and prices are rounded to what Hyperliquid accepts for ${esc(td.coin)}.</p>
-    <div class="row-end"><button class="btn" data-close>Cancel</button><button class="btn td-go ${td.side}" id="tdConfirm">${buy ? "Long" : "Short"} ${esc(base)}</button></div>`, () => {
+    <div class="row-end"><button class="btn" data-close>Cancel</button><button class="btn td-go ${td.side}" id="tdConfirm" ${overCap ? "disabled" : ""}>${buy ? "Long" : "Short"} ${esc(base)}</button></div>`, () => {
     $("#tdConfirm").onclick = async () => {
       $("#tdConfirm").disabled = true; td.busy = true; tdTicket();
       try {
@@ -2617,11 +2636,53 @@ $("#tdKey").onclick = () => { const a = td.a || {};
     <span>API wallet</span><b>${esc(a.agentName ? a.agentName + " · " : "")}${esc(a.agent || "")}</b></div>
     <p class="hint">This key can place and cancel orders for your account but can't withdraw. To stop it everywhere, remove it on
       <a href="https://app.hyperliquid.xyz/API" target="_blank" rel="noopener" style="color:var(--accent)">app.hyperliquid.xyz/API</a>.
-      Removing it here deletes it from this computer only.</p>
-    <div class="row-end"><button class="btn" data-close>Close</button><button class="btn" id="tdForget">Remove from this computer</button></div>`, () => {
+      Removing it here deletes it from ${a.remote ? "the PC Perp Desk runs on" : "this computer"} only.</p>
+    ${a.remoteTrading ? `<div class="td-remote">${tdRemoteHtml(a.remoteTrading)}</div>` : ""}
+    <div class="row-end"><button class="btn" data-close>Close</button><button class="btn" id="tdForget">Remove from ${a.remote ? "the PC" : "this computer"}</button></div>`, () => {
+    tdRemoteBind($("#modalBox"));
     $("#tdForget").onclick = async () => { if (!confirm("Remove the API wallet key from this computer?")) return;
       await api("/api/trade/forget", {}); closeModal(); td.a = null; $("#tdSetup").dataset.shown = ""; toast("API wallet removed", "Its key is deleted from this computer"); tdLoad(); };
   }); };
+
+// Trading from other devices (through Tailscale). The PC turns it on and sets the limit; any device can turn it off.
+function tdRemoteHtml(rt) {
+  const log = (rt.log || []).filter(r => r.remote || r.action === "remote");
+  const logHtml = log.length ? `<div class="td-log">${log.map(r => `<span>${ago(r.t)} ago</span><b>${esc(r.device)}</b>
+      <span class="${r.ok ? "" : "neg"}">${esc(r.detail)}${r.ok ? "" : " · " + esc(r.error || "failed")}</span>`).join("")}</div>`
+    : `<p class="hint">No trades from other devices yet.</p>`;
+  if (rt.remote) return `<h4>Trading from other devices: on</h4>
+    <p class="hint">You're on <b>${esc(rt.here)}</b>. Orders are signed on the PC and logged there${rt.maxUsd ? `, each up to ${money(rt.maxUsd)}` : ""}.
+      Lost a device? Turn this off here; only the PC can turn it back on.</p>
+    <div class="td-row"><button class="btn" id="tdRemoteOff">Turn off trading from other devices</button></div>
+    <h4 style="margin-top:10px">Recent activity from other devices</h4>${logHtml}`;
+  return `<h4>Trading from other devices</h4>
+    <p class="hint">Let your phone or laptop trade through this PC over Tailscale. ${rt.owner
+      ? `Only devices signed in as <b>${esc(rt.owner)}</b> can.` : `Tailscale isn't running on this PC, so other devices can't reach it yet.`}
+      The key never leaves this PC. Every action from another device is logged here, shows a Windows notification,
+      and goes to Telegram if you set it up. Any device can switch this off; only this PC can switch it on.</p>
+    <label class="td-chk"><input type="checkbox" id="tdRemoteOn" ${rt.enabled ? "checked" : ""}> Allow trading from my other Tailscale devices</label>
+    <div class="td-row"><span class="td-chk">Max order from other devices $</span><input type="number" id="tdRemoteMax" min="0" step="50"
+      value="${rt.maxUsd || ""}" placeholder="no limit"><button class="btn small" id="tdRemoteSave">Save limit</button></div>
+    <p class="hint">The limit is per order (size × price). Closing and reduce-only orders are always allowed.</p>
+    <h4 style="margin-top:10px">Recent activity from other devices</h4>${logHtml}`;
+}
+function tdRemoteBind(root) {
+  if (!root) return;
+  const send = async (body, done) => {
+    try { const r = await api("/api/trade/remote", body); if (td.a) td.a.remoteTrading = r.remoteTrading; toast("Trading from other devices", done(r.remoteTrading)); }
+    catch (err) { toast("Couldn't change it", err.message, "SHORT"); }
+    closeModal(); $("#tdSetup").dataset.shown = ""; tdLoad();
+  };
+  const on = root.querySelector("#tdRemoteOn");
+  if (on) on.onchange = () => {
+    if (on.checked && !confirm("Let your other Tailscale devices place orders through this PC?\n\nOnly devices signed in to the same Tailscale account can, and every order is logged here.")) { on.checked = false; return; }
+    send({enabled: on.checked}, rt => rt.enabled ? "On: your other devices can trade" : "Off");
+  };
+  const save = root.querySelector("#tdRemoteSave");
+  if (save) save.onclick = () => send({maxUsd: +root.querySelector("#tdRemoteMax").value || 0}, rt => rt.maxUsd ? "Each order is limited to " + money(rt.maxUsd) : "No limit per order");
+  const off = root.querySelector("#tdRemoteOff");
+  if (off) off.onclick = () => { if (confirm("Turn off trading from other devices? Only the PC can turn it back on.")) send({enabled: false}, () => "Off. Turn it back on from the PC."); };
+}
 
 // ---------- updates: bring this copy up to date with the main branch on GitHub ----------
 let updInfo = null;

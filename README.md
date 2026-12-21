@@ -55,8 +55,20 @@ authorize it, then paste your account address and the API wallet's private key i
 can place and cancel orders but can't withdraw. Its key is saved in `trade.json` next to `wallets.txt`. On Windows
 it's encrypted for your Windows user (DPAPI); on a Mac only you can read the file. The key never goes to the page,
 and Perp Desk only uses it to sign orders it sends to Hyperliquid. Orders are signed on your computer with Python's
-standard library, and the signatures match Hyperliquid's official SDK. Trading only works on the computer Perp Desk
-runs on: not from other Tailscale devices, and not on the website.
+standard library, and the signatures match Hyperliquid's official SDK. Trading doesn't work on the website.
+
+**Trading from your other devices** (phone, laptop) through Tailscale is off until you turn it on in the Trade tab on
+the PC (🔑 API wallet, then *Trading from other devices*). The key never leaves the PC: other devices send the order and
+the PC signs it. Safeguards:
+
+- Only devices signed in to the **same Tailscale account** as the PC can trade. Tagged devices and Funnel visitors
+  carry no Tailscale login, so they never can.
+- An optional **limit per order** from other devices (size × price). Closing and reduce-only orders are always allowed.
+- Every trade action from another device is **logged** on the PC (`data/trade-log.jsonl`, shown under the API wallet),
+  shows a Windows notification there, and goes to Telegram if you've set it up. Refused attempts are logged too.
+- **Any device can turn it off; only the PC can turn it back on** or change the limit.
+- Every trade request, local or remote, must come from Perp Desk's own page (a custom header plus Host and Origin
+  checks), so another website open in your browser can't send orders to Perp Desk.
 
 ## Updates
 
