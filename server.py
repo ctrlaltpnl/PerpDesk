@@ -43,6 +43,31 @@ USER_DIR = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "PerpDesk"
 PINGS = Path(os.environ.get("PERP_DESK_CONFIG_DIR") or (USER_DIR / "config" if INSTALLED else HERE.parent / "perp-pings"))
 WALLETS_FILE = PINGS / "wallets.txt"
 CONFIG_FILE = PINGS / "config.json"
+
+
+def load_env_file(path):
+    """KEY=value lines from a .env file into the environment (never overrides what's already set). Secrets like
+    ELEVENLABS_API_KEY live there, so it's read here and never sent to the page."""
+    try:
+        lines = Path(path).read_text(encoding="utf-8-sig").splitlines()
+    except OSError:
+        return
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        k, v = k.strip(), v.strip()
+        if k.startswith("export "):
+            k = k[7:].strip()
+        if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+            v = v[1:-1]
+        if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", k) and k not in os.environ:
+            os.environ[k] = v
+
+
+for _env in (HERE / ".env", PINGS / ".env"):      # the app folder, then the settings folder (installed copies)
+    load_env_file(_env)
 DATA = USER_DIR / "data" if INSTALLED else HERE / "data"
 DATA.mkdir(parents=True, exist_ok=True)
 EVENTS_FILE = DATA / "events.json"
@@ -65,7 +90,8 @@ PORT = int(os.environ.get("PERP_DESK_PORT", "8787"))
 DEFAULTS = {"poll_seconds": 20, "min_position_usd": 5000, "min_change_pct": 25, "toast": True,
             "telegram_bot_token": "", "telegram_chat_id": "",
             "sound_long": "beep", "sound_short": "beep", "sound_volume": 0.6,
-            "trade_remote": False, "trade_remote_max_usd": 0}
+            "trade_remote": False, "trade_remote_max_usd": 0,
+            "voice_alerts": False, "voice_id": "JBFqnCBsd6RMkjVDRZzb"}
 
 lock = threading.RLock()
 wallets = {}        # addr -> label
@@ -249,6 +275,78 @@ def page_plays_sound(cfg, side):
 def sound_list():
     SOUNDS.mkdir(exist_ok=True)
     return sorted(p.name for p in SOUNDS.iterdir() if p.suffix.lower() in SOUND_TYPES)
+
+
+# ---------- voice alerts: ElevenLabs reads new positions out loud ----------
+# The page asks for /api/voice?id=<alert id> when a tracked wallet opens (or flips into) a position. The sentence is
+# made here and turned into speech with ElevenLabs' text-to-speech API; the MP3 is cached in data/voice, so several
+# open pages (PC, phone, laptop) share one request. The key comes from ELEVENLABS_API_KEY (.env next to server.py,
+# or in the settings folder) and never goes to the page. Standard library only, like the rest of Perp Desk.
+VOICE = DATA / "voice"
+VOICE_MODEL = "eleven_flash_v2_5"           # ElevenLabs' fastest, cheapest model: right for short alerts
+VOICE_ID_RE = re.compile(r"[A-Za-z0-9]{10,40}")
+VOICE_KINDS = ("OPENED", "FLIPPED")
+_voice_lock = threading.Lock()
+
+
+def voice_ready():
+    return bool(os.environ.get("ELEVENLABS_API_KEY"))
+
+
+def spoken_money(x, unit_word="dollars"):
+    """2_300_000 -> '2.3 million dollars' (written out so the voice doesn't read '$2.30M' letter by letter)."""
+    x = abs(float(x or 0))
+    if x >= 1e9:
+        n, unit = x / 1e9, " billion"
+    elif x >= 1e6:
+        n, unit = x / 1e6, " million"
+    elif x >= 1e3:
+        n, unit = x / 1e3, " thousand"
+    else:
+        return f"{x:.0f} {unit_word}"
+    n = f"{n:.1f}".rstrip("0").rstrip(".") if n < 100 else f"{n:.0f}"
+    return n + unit + " " + unit_word
+
+
+def spoken_name(label):
+    label = re.sub(r"\s+", " ", re.sub(r"[^\w\s.'&-]", " ", str(label or ""))).strip()[:40]
+    return "A wallet" if not label or re.fullmatch(r"0x[0-9a-fA-F.…]*", label) else label
+
+
+def voice_text(ev):
+    """What gets read out, e.g. 'Whale Joe opened a 2.3 million dollar BTC long at 20x.'"""
+    coin = str(ev.get("coin") or "").split(":")[-1]
+    side = "long" if ev.get("side") == "LONG" else "short"
+    verb = "flipped to" if ev.get("kind") == "FLIPPED" else "opened"
+    lev = f" at {ev['lev']:g}x" if isinstance(ev.get("lev"), (int, float)) and ev["lev"] else ""
+    return f"{spoken_name(ev.get('label'))} {verb} a {spoken_money(ev.get('value'), 'dollar')} {coin} {side}{lev}."
+
+
+def voice_audio(text, voice_id):
+    """MP3 bytes for text, from the cache or ElevenLabs."""
+    key = os.environ.get("ELEVENLABS_API_KEY")
+    if not key:
+        raise RuntimeError("No ElevenLabs key. Put ELEVENLABS_API_KEY in a .env file next to server.py.")
+    f = VOICE / (hashlib.sha1(f"{voice_id}|{VOICE_MODEL}|{text}".encode()).hexdigest() + ".mp3")
+    with _voice_lock:                       # one request per sentence, even with several pages asking at once
+        if f.exists():
+            return f.read_bytes()
+        body = json.dumps({"text": text, "model_id": VOICE_MODEL}).encode()
+        req = urllib.request.Request(
+            f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}?output_format=mp3_44100_64", data=body,
+            headers={"xi-api-key": key, "Content-Type": "application/json", "Accept": "audio/mpeg"})
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                audio = r.read(5_000_000)
+        except urllib.error.HTTPError as e:
+            detail = e.read(500).decode("utf-8", "replace")
+            raise RuntimeError(f"ElevenLabs said {e.code}: {detail[:200]}")
+        VOICE.mkdir(exist_ok=True)
+        f.write_bytes(audio)
+        old = sorted(VOICE.glob("*.mp3"), key=lambda p: p.stat().st_mtime)
+        for p in old[:-300]:                # keep the newest 300 clips
+            p.unlink(missing_ok=True)
+        return audio
 
 
 def telegram(cfg, text):
@@ -1846,7 +1944,8 @@ def state_payload():
         cfg = load_config()
         return {"wallets": ws, "events": events[-300:], "status": dict(status),
                 "settings": {k: cfg[k] for k in ("poll_seconds", "min_position_usd", "min_change_pct", "toast",
-                                                 "sound_long", "sound_short", "sound_volume")},
+                                                 "sound_long", "sound_short", "sound_volume", "voice_alerts")},
+                "voice": voice_ready(),
                 "telegram": bool(cfg.get("telegram_bot_token") and cfg.get("telegram_chat_id")), "now": time.time()}
 
 
@@ -2042,6 +2141,23 @@ class Handler(BaseHTTPRequestHandler):
             out["remoteTrading"] = trade_remote_view(who)
             out["remote"] = who["remote"]
             return self.send(200, out)
+        if url.path == "/api/voice":                # an alert read out loud (MP3), made by ElevenLabs
+            cfg = load_config()
+            if q.get("test"):
+                text = "Perp Desk voice alerts are on. Whale Joe opened a 2.3 million dollar BTC long at 20x."
+            else:
+                with lock:
+                    ev = next((e for e in reversed(events) if str(e.get("id")) == q.get("id", "")), None)
+                if not ev or ev.get("kind") not in VOICE_KINDS:
+                    return self.send(404, {"error": "No new position with that id."})
+                text = voice_text(ev)
+            try:
+                return self.send(200, voice_audio(text, cfg.get("voice_id") or DEFAULTS["voice_id"]), "audio/mpeg",
+                                 cache="private, max-age=86400")
+            except RuntimeError as e:
+                return self.send(503, {"error": str(e)})
+            except Exception as e:
+                return self.send(502, {"error": "Couldn't reach ElevenLabs: " + str(e)[:200]})
         if url.path == "/api/update":
             return self.send(200, update_status())
         if url.path == "/api/info":
@@ -2199,6 +2315,10 @@ class Handler(BaseHTTPRequestHandler):
                         cfg[k] = str(b[k])
                 if "sound_volume" in b:
                     cfg["sound_volume"] = min(1.0, max(0.0, float(b["sound_volume"])))
+                if "voice_alerts" in b:
+                    cfg["voice_alerts"] = bool(b["voice_alerts"])
+                if "voice_id" in b and VOICE_ID_RE.fullmatch(str(b["voice_id"])):
+                    cfg["voice_id"] = str(b["voice_id"])
                 save_config(cfg)
                 return self.send(200, {"ok": True})
             if path == "/api/shutdown":

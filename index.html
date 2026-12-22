@@ -1114,7 +1114,7 @@ async function refresh() {
   const evs = S.events;
   if (lastEventId !== null) {
     const fresh = evs.filter(e => e.id > lastEventId);
-    fresh.forEach(e => { const w = W(e.addr); if (!w?.muted) { toast(`${labelOf(e)}: ${e.kind} ${e.side} ${e.coin}`, detail(e), e.side, w, toastCat(e)); beep(e.side); } });
+    fresh.forEach(e => { const w = W(e.addr); if (!w?.muted) { toast(`${labelOf(e)}: ${e.kind} ${e.side} ${e.coin}`, detail(e), e.side, w, toastCat(e)); beep(e.side); speak(e); } });
     if (fresh.length && tab !== "live") { unseen += fresh.length; $("#liveBadge").textContent = unseen; $("#liveBadge").hidden = false; }
   }
   lastEventId = evs.length ? evs[evs.length-1].id : 0;
@@ -2355,6 +2355,10 @@ $("#settingsBtn").onclick = () => modal(`<h3>Settings</h3>
     <label>Shorts<span class="snd-row"><select class="field" id="sSndS"></select><button type="button" class="btn small" data-try="SHORT" title="Play">▶</button></span></label>
     <label>Volume<input type="range" id="sVol" min="0" max="1" step="0.05" value="${S.settings.sound_volume ?? .6}"></label>
   </div>
+  <label><input type="checkbox" id="sVoice" ${S.settings.voice_alerts ? "checked" : ""} ${S.voice ? "" : "disabled"}> Voice alerts: read out new positions
+    (opens and flips) <button type="button" class="btn small" id="sVoiceTry" ${S.voice ? "" : "disabled"} title="Hear a sample">▶</button></label>
+  <p class="hint">${S.voice ? "Spoken by ElevenLabs while a Perp Desk page is open, after the alert sound. Each new sentence uses a few dozen of your ElevenLabs characters; repeats are cached."
+    : "Needs an ElevenLabs key: run <code>npx @elevenlabs/cli onboard init</code> in the Perp Desk folder (it writes ELEVENLABS_API_KEY to .env), then restart Perp Desk."}</p>
   <div class="snd-files"><span class="dim">Your sounds:</span><span id="sFiles" class="dim">…</span>
     <button type="button" class="btn small" id="sUpload">+ Add sound file</button><input type="file" id="sFile" accept=".mp3,.wav,.ogg,.m4a,audio/*" hidden></div>
   <p class="hint">Beep, pop, ping and pistol shot are built in. Add any MP3, WAV, OGG or M4A (up to 3 MB) to use your own sound.
@@ -2382,6 +2386,7 @@ $("#settingsBtn").onclick = () => modal(`<h3>Settings</h3>
   fillSounds(S.settings.sound_long || "beep", S.settings.sound_short || "beep");
   document.querySelectorAll("[data-try]").forEach(b => b.onclick = () =>
     playSound((b.dataset.try === "SHORT" ? $("#sSndS") : $("#sSndL")).value, +$("#sVol").value, b.dataset.try));
+  $("#sVoiceTry").onclick = () => { voiceQ.length = 0; voiceQ.push("/api/voice?test=1"); voiceNext(+$("#sVol").value + .25); };
   $("#sUpload").onclick = () => $("#sFile").click();
   $("#sFile").onchange = () => { const f = $("#sFile").files[0]; if (!f) return;
     if (f.size > 3e6) return alert("That sound is too big (3 MB max).");
@@ -2407,7 +2412,7 @@ $("#settingsBtn").onclick = () => modal(`<h3>Settings</h3>
   $("#sTest").onclick = () => { const snd = $("#sSndL").value;
     api("/api/test-toast", {silent: snd !== "windows"}); toast("Perp Desk: test", "In-page alert works", "LONG"); playSound(snd, +$("#sVol").value, "LONG"); };
   $("#sSave").onclick = async () => { await api("/api/settings", {poll_seconds: +$("#sPoll").value, min_position_usd: +$("#sMin").value, min_change_pct: +$("#sChg").value, toast: $("#sToast").checked,
-    sound_long: $("#sSndL").value, sound_short: $("#sSndS").value, sound_volume: +$("#sVol").value}); closeModal(); refresh(); };
+    sound_long: $("#sSndL").value, sound_short: $("#sSndS").value, sound_volume: +$("#sVol").value, voice_alerts: $("#sVoice").checked}); closeModal(); refresh(); };
 });
 
 // ---------- Trade: your own Hyperliquid orders, signed on this computer with an API wallet ----------
@@ -2951,6 +2956,24 @@ function playSound(id, vol, side) {
   if (id.startsWith("file:")) { const a = new Audio("/sounds/" + encodeURIComponent(id.slice(5))); a.volume = Math.min(1, vol); a.play().catch(() => {}); return; }
   try { synth(id, vol, side); } catch {}
 }
+// Voice alerts: when a wallet opens (or flips into) a position, the server has ElevenLabs read it out and this page
+// plays it after the alert sound. One at a time, newest few only, so a burst of trades doesn't talk for a minute.
+const voiceQ = []; let voicePlaying = false;
+function speak(e) {
+  if (!S || !S.voice || !S.settings.voice_alerts || !["OPENED", "FLIPPED"].includes(e.kind)) return;
+  voiceQ.push("/api/voice?id=" + e.id); if (voiceQ.length > 3) voiceQ.splice(0, voiceQ.length - 3);
+  if (!voicePlaying) setTimeout(voiceNext, 450);       // let the beep finish first
+}
+function voiceNext(vol) {
+  const src = voiceQ.shift(); if (!src) { voicePlaying = false; return; }
+  voicePlaying = true;
+  const a = new Audio(src); a.volume = Math.min(1, vol ?? (S.settings.sound_volume ?? .6) + .25);
+  const next = () => setTimeout(voiceNext, 250);
+  a.onended = next; a.play().catch(next);
+  a.onerror = () => { next(); if (voiceWarned && !src.includes("test=1")) return; voiceWarned = true;   // say why, once
+    fetch(src).then(r => r.json()).then(j => toast("Voice alert didn't play", j.error || "Unknown error", "SHORT")).catch(() => {}); };
+}
+let voiceWarned = false;
 function beep(side) {   // the alert sound for a long or short, from Settings
   const s = (S && S.settings) || {};
   playSound(side === "SHORT" ? s.sound_short || "beep" : s.sound_long || "beep", s.sound_volume ?? .6, side);
