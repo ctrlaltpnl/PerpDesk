@@ -474,6 +474,13 @@ tr.wgroup.fav b { color: #ffd400; }
 .td-remote input[type=number] { width: 110px; background: var(--soft); color: var(--ink); border: 2px solid #000; padding: 4px 6px; font: 600 12px var(--mono); }
 .td-log { max-height: 180px; overflow: auto; font: 500 11px var(--mono); color: var(--grey); display: grid; grid-template-columns: auto auto 1fr; gap: 2px 10px; margin-top: 6px; }
 .td-log b { color: var(--ink); font-weight: 700; }
+.td-net { display: inline-flex; border: 2px solid #000; }
+.td-net button { background: var(--soft); color: var(--grey); border: 0; padding: 3px 9px; font: 800 11px var(--mono); letter-spacing: .5px; cursor: pointer; }
+.td-net button.on { background: var(--ink); color: var(--paper); }
+.td-net button.on.test { background: var(--warn, #f5c518); color: #000; }
+.td-net button:disabled { cursor: default; }
+.td-testnet { background: repeating-linear-gradient(45deg, var(--warn, #f5c518) 0 14px, #000 14px 28px); padding: 4px; margin-bottom: 12px; }
+.td-testnet div { background: var(--warn, #f5c518); color: #000; font: 800 12px var(--mono); padding: 5px 10px; text-align: center; letter-spacing: .3px; }
 .td-via { font: 700 11px var(--mono); color: #000; background: var(--warn, #f5c518); border: 2px solid #000; padding: 1px 6px; }
 .td-bar { display: flex; align-items: center; gap: 14px; padding: 10px 14px; margin-bottom: 12px; flex-wrap: wrap; overflow: visible; }
 .td-coin { display: flex; align-items: center; gap: 8px; }
@@ -786,6 +793,8 @@ tr.wgroup.fav b { color: #ffd400; }
   </section>
   <section id="tab-trade" hidden>
     <div id="tdSetup"></div>
+    <div id="tdTestStripe" class="td-testnet" hidden><div>TESTNET: practice orders on Hyperliquid's test exchange. Test money only, nothing here touches your real account.
+      The chart shows mainnet prices; orders use testnet's.</div></div>
     <div id="tdMain" hidden>
       <div class="card td-bar">
         <label class="td-coin" title="Pick any Hyperliquid perp"><input id="tdCoin" list="tdCoins" autocomplete="off" spellcheck="false"></label>
@@ -793,6 +802,7 @@ tr.wgroup.fav b { color: #ffd400; }
         <span id="tdMkt" class="td-mkt"></span>
         <div class="spacer"></div>
         <span id="tdAcct" class="td-acct"></span>
+        <span id="tdNetBox"></span>
         <button class="btn small" id="tdKey" title="Your API wallet: what it can do, or remove it from this computer">🔑 API wallet</button>
       </div>
       <div class="td-grid">
@@ -2419,7 +2429,26 @@ $("#settingsBtn").onclick = () => modal(`<h3>Settings</h3>
 const td = {coin: localStorage.getItem("pd.tdCoin") || "BTC", side: "buy", type: "market", list: "pos", a: null, chartCoin: "", levFor: "", busy: false};
 const tdNum = sel => { const v = parseFloat(String($(sel).value || "").replace(/,/g, "")); return isFinite(v) ? v : 0; };
 const tdFmt = (x, d) => x == null || !isFinite(x) ? "–" : (+x).toLocaleString(undefined, {maximumFractionDigits: d ?? 6});
-function tdOpen() { loadMarkets().then(() => { $("#tdCoins").innerHTML = markets.map(m => `<option value="${esc(m.coin)}">`).join(""); tdLoad(); }); }
+function tdOpen() { loadMarkets().then(() => { tdFillCoins(); tdLoad(); }); }
+function tdFillCoins() {         // testnet has its own (shorter) coin list
+  const list = td.a && td.a.net === "testnet" && td.a.coins ? td.a.coins : markets.map(m => m.coin), key = list.join();
+  if ($("#tdCoins").dataset.key !== key) { $("#tdCoins").dataset.key = key; $("#tdCoins").innerHTML = list.map(c => `<option value="${esc(c)}">`).join(""); }
+}
+const tdTest = () => !!(td.a && td.a.net === "testnet");
+function tdNetHtml(a) {
+  const test = a.net === "testnet", off = a.remote ? "disabled title=\"Switch on the computer Perp Desk runs on\"" : "";
+  return `<span class="td-net" title="Mainnet trades real money. Testnet is Hyperliquid's practice exchange with test money.">
+    <button type="button" data-tdnet="main" class="${test ? "" : "on"}" ${off}>MAINNET</button><button type="button" data-tdnet="test" class="${test ? "on test" : ""}" ${off}>TESTNET</button></span>`;
+}
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-tdnet]"); if (!b || b.disabled) return;
+  const test = b.dataset.tdnet === "test"; if (test === tdTest()) return;
+  if (!test && !confirm("Switch to MAINNET? Orders will use real money again.")) return;
+  try { const r = await api("/api/trade/network", {testnet: test});
+    toast(test ? "Testnet" : "Mainnet", test ? "Practice orders with test money" + (r.setup ? "" : ". Connect a testnet API wallet first.") : "Orders use real money", test ? "LONG" : "SHORT"); }
+  catch (err) { toast("Couldn't switch", err.message, "SHORT"); return; }
+  td.a = null; td.levFor = ""; $("#tdSetup").dataset.shown = ""; tdLoad();
+});
 async function tdLoad() {
   let a; try { a = await api("/api/trade?coin=" + encodeURIComponent(td.coin)); } catch (e) { a = {error: e.message}; }
   td.a = a; tdRender();
@@ -2432,10 +2461,15 @@ function tdSetupHtml(a) {
   if (a.locked) return `<div class="card td-setup"><h3>Trade from Perp Desk</h3><p class="hint">${esc(a.message || "Trading from this device isn't allowed.")}</p>
     ${a.locked === "off" ? `<p class="hint">On the PC: Trade tab, then <b>🔑 API wallet</b> (or the box under Connect), then <b>Trading from other devices</b>.
       Only devices signed in to the same Tailscale account can trade, and every order is logged on the PC.</p>` : ""}</div>`;
-  return `<div class="card td-setup"><h3>Connect an API wallet to trade</h3>
+  const app = (a.netApp || "https://app.hyperliquid.xyz").replace(/\/$/, ""), host = app.replace(/^https?:\/\//, "");
+  return `<div class="card td-setup"><h3>Connect ${a.net === "testnet" ? "a <u>testnet</u>" : "an"} API wallet to trade</h3>
+    <div class="td-row">${tdNetHtml(a)}</div>
+    ${a.net === "testnet" ? `<p class="hint"><b>Testnet</b> is Hyperliquid's practice exchange. It needs its own API wallet, made on
+      <a href="${esc(app)}" target="_blank" rel="noopener" style="color:var(--accent)">${esc(host)}</a> with the same account address. Get test USDC from the faucet
+      on ${esc(host)}/drip (Hyperliquid asks for a mainnet deposit on the same address first).</p>` : ""}
     <p class="hint">Perp Desk places your Hyperliquid orders with an <b>API wallet</b>: a key that can place and cancel orders for your account
       but can't withdraw or move your money.</p>
-    <ol class="hint"><li>On Hyperliquid, open <a href="https://app.hyperliquid.xyz/API" target="_blank" rel="noopener" style="color:var(--accent)">app.hyperliquid.xyz/API</a>,
+    <ol class="hint"><li>On Hyperliquid, open <a href="${esc(app)}/API" target="_blank" rel="noopener" style="color:var(--accent)">${esc(host)}/API</a>,
       give the API wallet a name (like Perp Desk) and click Generate.</li>
       <li>Copy its <b>private key</b>, then click Authorize and confirm in your wallet. Pick how long it stays valid (up to 180 days).</li>
       <li>Paste your account address (the wallet you trade with) and the API wallet's private key here.</li></ol>
@@ -2443,7 +2477,7 @@ function tdSetupHtml(a) {
     <label>Your Hyperliquid account address</label><input class="field" id="tdAcctIn" placeholder="0x…" spellcheck="false" autocomplete="off">
     <label>API wallet private key</label><input class="field" id="tdKeyIn" type="password" placeholder="0x…" spellcheck="false" autocomplete="off">
     <p class="hint">${a.remote ? `The key goes once over your Tailscale connection to the PC Perp Desk runs on and is kept there, not on this device.`
-      : `The key stays on this computer${navigator.userAgent.includes("Windows") ? ", encrypted for your Windows user," : ""} in trade.json next to your wallet list.`}
+      : `The key stays on this computer${navigator.userAgent.includes("Windows") ? ", encrypted for your Windows user," : ""} in ${a.net === "testnet" ? "trade-testnet.json (apart from your mainnet key)" : "trade.json"} next to your wallet list.`}
       It's only used to sign orders sent to Hyperliquid, and the page never sees it again. Anyone signed in to this computer as you can trade with it.</p>
     <div class="row-end" style="justify-content:flex-start"><button class="btn primary" id="tdSave">Connect</button></div>
     ${a.remoteTrading ? `<div class="td-remote">${tdRemoteHtml(a.remoteTrading)}</div>` : ""}</div>`;
@@ -2451,8 +2485,10 @@ function tdSetupHtml(a) {
 
 function tdRender() {
   const a = td.a || {};
-  const setup = a.setup === true;
+  const setup = a.setup === true, test = tdTest();
   $("#tdSetup").hidden = setup; $("#tdMain").hidden = !setup;
+  $("#tdTestStripe").hidden = !test || !setup;
+  if (a.net) { $("#tdNetBox").innerHTML = tdNetHtml(a); tdFillCoins(); }
   if (!setup) {
     if (!$("#tdSetup").dataset.shown || a.error || a.web || a.locked) {
       $("#tdSetup").innerHTML = tdSetupHtml(a); $("#tdSetup").dataset.shown = "1";
@@ -2462,7 +2498,7 @@ function tdRender() {
     mobHead(); return;
   }
   if (document.activeElement !== $("#tdCoin")) $("#tdCoin").value = td.coin;
-  const m = mktMap[td.coin] || {}, as = a.asset || {};
+  const m = test ? {} : mktMap[td.coin] || {}, as = a.asset || {};      // mainnet's numbers would be wrong on testnet
   const mark = as.mark || m.px;
   $("#tdMkt").innerHTML = `<span class="td-px">${px(mark)}</span>${m.chg != null ? `<span class="${cls(m.chg)}">${m.chg > 0 ? "+" : ""}${m.chg.toFixed(2)}%</span>` : ""}` +
     (m.funding != null ? `<span>Funding <b class="${cls(m.funding)}">${(m.funding * 100).toFixed(4)}%/h</b></span>` : "") +
@@ -2489,7 +2525,7 @@ function tdRender() {
 }
 
 function tdCalc() {
-  const a = td.a || {}, as = a.asset || {}, m = mktMap[td.coin] || {};
+  const a = td.a || {}, as = a.asset || {}, m = tdTest() ? {} : mktMap[td.coin] || {};
   const mark = as.mark || m.px || 0, limit = td.type === "limit";
   const price = limit ? tdNum("#tdPrice") : mark;
   const raw = tdNum("#tdSize"), unit = $("#tdUnit").value;
@@ -2517,7 +2553,7 @@ function tdTicket() {
     ${tpBad ? `<span class="neg" style="grid-column:1/-1">Take profit should be ${buy ? "above" : "below"} the ${c.limit ? "limit" : "current"} price.</span>` : ""}
     ${slBad ? `<span class="neg" style="grid-column:1/-1">Stop loss should be ${buy ? "below" : "above"} the ${c.limit ? "limit" : "current"} price.</span>` : ""}`;
   const go = $("#tdGo"); go.className = "btn td-go " + td.side;
-  go.textContent = `${buy ? "Long" : "Short"} ${td.coin}${c.limit ? " at " + (c.price ? px(c.price) : "…") : " at market"}`;
+  go.textContent = `${tdTest() ? "[TESTNET] " : ""}${buy ? "Long" : "Short"} ${td.coin}${c.limit ? " at " + (c.price ? px(c.price) : "…") : " at market"}`;
   go.disabled = td.busy || !c.size || (c.limit && !c.price);
 }
 
@@ -2577,7 +2613,7 @@ $("#tdForm").onsubmit = e => {
     leverage: levChange ? c.lev : undefined, cross: levChange ? c.cross : undefined};
   const base = td.coin.replace(/^.*:/, "");
   const cap = td.a.remote ? (td.a.remoteTrading || {}).maxUsd || 0 : 0, overCap = cap && !c.reduce && c.notional > cap;
-  modal(`<h3>Place this order?</h3>
+  modal(`<h3>Place this order?${tdTest() ? ` <span class="td-via">TESTNET</span>` : ""}</h3>
     <div class="td-big ${buy ? "pos" : "neg"}">${buy ? "Long" : "Short"} ${tdFmt(c.size, c.szd)} ${esc(base)}</div>
     <div class="td-conf">
       <span>Type</span><b>${c.limit ? "Limit at " + px(c.price) + " (" + esc($("#tdTif").selectedOptions[0].text) + ")" : "Market, worst price " + px(c.worst) + " (" + c.slip + "% slippage)"}</b>
@@ -2640,7 +2676,7 @@ $("#tdKey").onclick = () => { const a = td.a || {};
   modal(`<h3>API wallet</h3><div class="td-conf"><span>Trading account</span><b>${esc(a.account || "")}</b>
     <span>API wallet</span><b>${esc(a.agentName ? a.agentName + " · " : "")}${esc(a.agent || "")}</b></div>
     <p class="hint">This key can place and cancel orders for your account but can't withdraw. To stop it everywhere, remove it on
-      <a href="https://app.hyperliquid.xyz/API" target="_blank" rel="noopener" style="color:var(--accent)">app.hyperliquid.xyz/API</a>.
+      <a href="${esc((a.netApp || "https://app.hyperliquid.xyz") + "/API")}" target="_blank" rel="noopener" style="color:var(--accent)">${esc((a.netApp || "https://app.hyperliquid.xyz").replace(/^https?:\/\//, "") + "/API")}</a>${a.net === "testnet" ? " (testnet)" : ""}.
       Removing it here deletes it from ${a.remote ? "the PC Perp Desk runs on" : "this computer"} only.</p>
     ${a.remoteTrading ? `<div class="td-remote">${tdRemoteHtml(a.remoteTrading)}</div>` : ""}
     <div class="row-end"><button class="btn" data-close>Close</button><button class="btn" id="tdForget">Remove from ${a.remote ? "the PC" : "this computer"}</button></div>`, () => {

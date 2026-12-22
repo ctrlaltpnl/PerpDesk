@@ -91,7 +91,7 @@ DEFAULTS = {"poll_seconds": 20, "min_position_usd": 5000, "min_change_pct": 25, 
             "telegram_bot_token": "", "telegram_chat_id": "",
             "sound_long": "beep", "sound_short": "beep", "sound_volume": 0.6,
             "trade_remote": False, "trade_remote_max_usd": 0,
-            "voice_alerts": False, "voice_id": "JBFqnCBsd6RMkjVDRZzb"}
+            "voice_alerts": False, "voice_id": "JBFqnCBsd6RMkjVDRZzb", "trade_testnet": False}
 
 lock = threading.RLock()
 wallets = {}        # addr -> label
@@ -158,11 +158,11 @@ def save_events():
 
 # ---------- Hyperliquid ----------
 
-def post(body, timeout=20, retries=3):
+def post(body, timeout=20, retries=3, url=None):
     data = json.dumps(body).encode()
     for attempt in range(retries):
         try:
-            req = urllib.request.Request(API, data=data, headers={"Content-Type": "application/json"})
+            req = urllib.request.Request(url or API, data=data, headers={"Content-Type": "application/json"})
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 return json.load(r)
         except Exception:
@@ -2128,6 +2128,7 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 return self.send(502, {"error": str(e)[:200]})
         if url.path == "/api/trade":
+            trade_begin()
             who = trade_who(self)
             gate = trade_gate(self, write=False)
             if gate and gate[2] == "host":
@@ -2137,7 +2138,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 out = trade_account(q.get("coin", ""))
             except Exception as e:
-                return self.send(502, {"error": str(e)})
+                return self.send(502, {"error": str(e), "net": trade_net()})
             out["remoteTrading"] = trade_remote_view(who)
             out["remote"] = who["remote"]
             return self.send(200, out)
@@ -2194,12 +2195,13 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {"ok": True})
         if path.startswith("/api/trade/"):          # not under the lock: orders wait on Hyperliquid
             gate = trade_gate(self, write=True)
+            trade_begin()
             who, act = trade_who(self), path[len("/api/trade/"):]
             if gate:
                 if who["remote"] and gate[2] in ("login", "off") and act != "remote":
                     trade_log(who, act, trade_detail(act, b), False, "refused: " + gate[1])
                 return self.send(gate[0], {"error": gate[1], "locked": gate[2]})
-            if act not in ("setup", "forget", "order", "close", "cancel", "leverage", "remote"):
+            if act not in ("setup", "forget", "order", "close", "cancel", "leverage", "remote", "network"):
                 return self.send(404, {"error": "not found"})
             detail = trade_detail(act, b)
             cap = float(load_config().get("trade_remote_max_usd") or 0) if who["remote"] else 0
@@ -2207,8 +2209,10 @@ class Handler(BaseHTTPRequestHandler):
                 if act == "setup":
                     res = trade_setup(b)
                 elif act == "forget":
-                    TRADE_FILE.unlink(missing_ok=True)
+                    tnet()["file"].unlink(missing_ok=True)
                     res = {"ok": True}
+                elif act == "network":
+                    res = trade_network_set(b, who)
                 elif act == "order":
                     res = trade_order(b, cap=cap)
                 elif act == "close":
@@ -2587,8 +2591,38 @@ EXCHANGE = "https://api.hyperliquid.xyz/exchange"
 TRADE_FILE = PINGS / "trade.json"
 trade_lock = threading.Lock()
 _trade_nonce = [0]
-_trade_assets = {"at": 0, "map": {}}
-_trade_fills = {"at": 0, "user": "", "rows": []}
+_trade_assets = {}                  # network -> {"at", "map"}
+_trade_fills = {"at": 0, "user": "", "net": "", "rows": []}
+
+# Mainnet or testnet (Settings in the Trade tab, saved as trade_testnet). Testnet is Hyperliquid's practice exchange:
+# its own servers, coin numbers, prices, accounts and API wallets (made at app.hyperliquid-testnet.xyz/API), and orders
+# are signed with the testnet marker so they can never count on mainnet. Each network keeps its own API wallet file.
+# Every trade request reads the network once at the start (trade_begin), so switching mid-order can't mix the two.
+NETS = {
+    "mainnet": {"info": API, "exchange": EXCHANGE, "file": TRADE_FILE, "app": "https://app.hyperliquid.xyz"},
+    "testnet": {"info": "https://api.hyperliquid-testnet.xyz/info", "exchange": "https://api.hyperliquid-testnet.xyz/exchange",
+                "file": PINGS / "trade-testnet.json", "app": "https://app.hyperliquid-testnet.xyz"},
+}
+_trade_req = threading.local()
+
+
+def trade_begin():
+    """Pin this request (thread) to the network that's selected right now."""
+    _trade_req.net = "testnet" if load_config().get("trade_testnet") else "mainnet"
+    return _trade_req.net
+
+
+def trade_net():
+    return getattr(_trade_req, "net", None) or ("testnet" if load_config().get("trade_testnet") else "mainnet")
+
+
+def tnet():
+    return NETS[trade_net()]
+
+
+def tpost(body, timeout=20):
+    """Hyperliquid's info API on the selected network."""
+    return post(body, timeout=timeout, url=tnet()["info"])
 
 
 def _dpapi(data, protect):
@@ -2610,7 +2644,7 @@ def _dpapi(data, protect):
 
 
 def trade_conf():
-    return read_json(TRADE_FILE, None) or {}
+    return read_json(tnet()["file"], None) or {}
 
 
 def trade_key():
@@ -2630,38 +2664,50 @@ def trade_save(account, key_hex, agent_name):
     if os.name == "nt":
         raw, prot = _dpapi(raw, True), "dpapi"
     PINGS.mkdir(parents=True, exist_ok=True)
-    TRADE_FILE.write_text(json.dumps({"account": account, "agent": address_of(k), "agentName": agent_name,
+    f = tnet()["file"]
+    f.write_text(json.dumps({"account": account, "agent": address_of(k), "agentName": agent_name,
                                       "key": base64.b64encode(raw).decode(), "prot": prot, "at": time.time()}, indent=2), encoding="utf-8")
     if os.name != "nt":
-        os.chmod(TRADE_FILE, 0o600)
+        os.chmod(f, 0o600)
 
 
-def trade_assets(force=False):
-    """coin -> asset id, size decimals, max leverage and isolated-only, for every perp dex (cached 10 minutes)."""
-    if not force and _trade_assets["map"] and time.time() - _trade_assets["at"] < 600:
-        return _trade_assets["map"]
+def _trade_dex_meta(net, name, offset):
+    meta = post({"type": "meta", "dex": name} if name else {"type": "meta"}, url=NETS[net]["info"])
     m = {}
-    dexs = post({"type": "perpDexs"}) or []
-    for i, d in enumerate(dexs):
-        name = "" if i == 0 or not d else d.get("name", "")
-        if i and not name:
+    for j, u in enumerate(meta.get("universe", [])):
+        if u.get("isDelisted"):
             continue
-        meta = post({"type": "meta", "dex": name} if name else {"type": "meta"})
-        offset = 0 if i == 0 else 110000 + (i - 1) * 10000
-        for j, u in enumerate(meta.get("universe", [])):
-            if u.get("isDelisted"):
-                continue
-            m[u["name"]] = {"asset": offset + j, "szd": int(u["szDecimals"]), "maxLev": int(u.get("maxLeverage") or 1),
-                            "onlyIsolated": bool(u.get("onlyIsolated") or u.get("marginMode") in ("strictIsolated", "noCross")),
-                            "dex": name}
-    _trade_assets.update(at=time.time(), map=m)
+        m[u["name"]] = {"asset": offset + j, "szd": int(u["szDecimals"]), "maxLev": int(u.get("maxLeverage") or 1),
+                        "onlyIsolated": bool(u.get("onlyIsolated") or u.get("marginMode") in ("strictIsolated", "noCross")),
+                        "dex": name}
     return m
 
 
+def trade_assets(force=False, dex=""):
+    """coin -> asset id, size decimals, max leverage and isolated-only (cached 10 minutes). The main perp dex is always
+    loaded; a builder dex ("name:COIN" coins) only when one of its coins is asked for, since testnet has hundreds."""
+    net = trade_net()
+    cache = _trade_assets.setdefault(net, {"at": 0, "dexs": None, "map": {}, "loaded": set()})
+    if force or time.time() - cache["at"] > 600:
+        cache.update(at=time.time(), dexs=None, map={}, loaded=set())
+    if "" not in cache["loaded"]:
+        cache["map"].update(_trade_dex_meta(net, "", 0))
+        cache["loaded"].add("")
+    if dex and dex not in cache["loaded"]:
+        if cache["dexs"] is None:
+            cache["dexs"] = [None if not d else d.get("name", "") for d in (tpost({"type": "perpDexs"}) or [])]
+        if dex in cache["dexs"][1:]:
+            i = cache["dexs"].index(dex, 1)
+            cache["map"].update(_trade_dex_meta(net, dex, 110000 + (i - 1) * 10000))
+        cache["loaded"].add(dex)
+    return cache["map"]
+
+
 def trade_asset(coin):
-    a = trade_assets().get(coin) or trade_assets(force=True).get(coin)
+    dex = coin.split(":", 1)[0] if ":" in coin else ""
+    a = trade_assets(dex=dex).get(coin) or trade_assets(force=True, dex=dex).get(coin)
     if not a:
-        raise RuntimeError(f"{coin} isn't a Hyperliquid perp.")
+        raise RuntimeError(f"{coin} isn't a perp on Hyperliquid{' testnet' if trade_net() == 'testnet' else ''}.")
     return a
 
 
@@ -2678,7 +2724,7 @@ def round_px(px, szd):
 
 
 def trade_mid(coin, dex):
-    mids = post({"type": "allMids", "dex": dex} if dex else {"type": "allMids"})
+    mids = tpost({"type": "allMids", "dex": dex} if dex else {"type": "allMids"})
     if coin not in mids:
         raise RuntimeError(f"No price for {coin} right now.")
     return float(mids[coin])
@@ -2690,8 +2736,10 @@ def trade_send(action):
     with trade_lock:
         nonce = max(int(time.time() * 1000), _trade_nonce[0] + 1)
         _trade_nonce[0] = nonce
-    body = {"action": action, "nonce": nonce, "signature": sign_l1_action(k, action, nonce), "vaultAddress": None}
-    req = urllib.request.Request(EXCHANGE, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+    net = trade_net()
+    body = {"action": action, "nonce": nonce, "signature": sign_l1_action(k, action, nonce, mainnet=net == "mainnet"),
+            "vaultAddress": None}
+    req = urllib.request.Request(NETS[net]["exchange"], data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=20) as r:
             res = json.load(r)
@@ -2758,15 +2806,15 @@ def trade_account(coin=""):
     c = trade_conf()
     user = c.get("account")
     if not user:
-        return {"setup": False}
-    dex = trade_assets().get(coin, {}).get("dex", "") if coin else ""
-    st = post({"type": "clearinghouseState", "user": user})
-    dst = post({"type": "clearinghouseState", "user": user, "dex": dex}) if dex else None
-    orders = post({"type": "frontendOpenOrders", "user": user})
+        return {"setup": False, "net": trade_net(), "netApp": tnet()["app"]}
+    dex = coin.split(":", 1)[0] if coin and ":" in coin else ""
+    st = tpost({"type": "clearinghouseState", "user": user})
+    dst = tpost({"type": "clearinghouseState", "user": user, "dex": dex}) if dex else None
+    orders = tpost({"type": "frontendOpenOrders", "user": user})
     if dex:
-        orders = orders + post({"type": "frontendOpenOrders", "user": user, "dex": dex})
-    if time.time() - _trade_fills["at"] > 30 or _trade_fills["user"] != user:
-        _trade_fills.update(at=time.time(), user=user, rows=post({"type": "userFills", "user": user})[:30])
+        orders = orders + tpost({"type": "frontendOpenOrders", "user": user, "dex": dex})
+    if time.time() - _trade_fills["at"] > 30 or _trade_fills["user"] != user or _trade_fills["net"] != trade_net():
+        _trade_fills.update(at=time.time(), user=user, net=trade_net(), rows=tpost({"type": "userFills", "user": user})[:30])
     fills = _trade_fills["rows"]
     pos = []
     for s in (st, dst):
@@ -2781,7 +2829,7 @@ def trade_account(coin=""):
                             "liq": float(p["liquidationPx"]) if p.get("liquidationPx") else None,
                             "margin": float(p.get("marginUsed") or 0)})
     ms = st.get("marginSummary") or {}
-    out = {"setup": True, "account": user, "agent": c.get("agent"), "agentName": c.get("agentName"),
+    out = {"setup": True, "net": trade_net(), "netApp": tnet()["app"], "account": user, "agent": c.get("agent"), "agentName": c.get("agentName"),
            "value": float(ms.get("accountValue") or 0), "marginUsed": float(ms.get("totalMarginUsed") or 0),
            "withdrawable": float(st.get("withdrawable") or 0), "positions": pos,
            "orders": [{"coin": o["coin"], "oid": o["oid"], "side": "buy" if o["side"] == "B" else "sell", "size": float(o["sz"]),
@@ -2795,13 +2843,15 @@ def trade_account(coin=""):
     if coin:
         a = trade_asset(coin)
         try:
-            ad = post({"type": "activeAssetData", "user": user, "coin": coin})
+            ad = tpost({"type": "activeAssetData", "user": user, "coin": coin})
             lev = ad.get("leverage") or {}
             out["asset"] = {"lev": lev.get("value"), "cross": lev.get("type") != "isolated",
                             "available": [float(x) for x in ad.get("availableToTrade") or []], "mark": float(ad.get("markPx") or 0)}
         except Exception:
             out["asset"] = {}
         out["asset"].update(szd=a["szd"], maxLev=a["maxLev"], onlyIsolated=a["onlyIsolated"], dex=a["dex"])
+    if trade_net() == "testnet":           # the page's coin list and prices are mainnet's: send testnet's own
+        out["coins"] = sorted(trade_assets())
     return out
 
 
@@ -2813,11 +2863,11 @@ def trade_setup(b):
     agent = address_of(k)
     if agent == account:
         raise RuntimeError("That's your main wallet's key. Use an API wallet's key instead: it can trade but can't withdraw.")
-    agents = post({"type": "extraAgents", "user": account}) or []
+    agents = tpost({"type": "extraAgents", "user": account}) or []
     match = next((x for x in agents if str(x.get("address", "")).lower() == agent), None)
     if not match:
         raise RuntimeError(f"Hyperliquid doesn't list API wallet {agent[:6]}…{agent[-4:]} for that account. Authorize it on "
-                           "app.hyperliquid.xyz/API first (or check it hasn't expired).")
+                           f"{tnet()['app'].split('//')[1]}/API first (or check it hasn't expired).")
     trade_save(account, "%064x" % k, match.get("name") or "")
     return {"ok": True, "agent": agent, "name": match.get("name") or "", "validUntil": match.get("validUntil")}
 
@@ -2825,7 +2875,7 @@ def trade_setup(b):
 def trade_close(coin, slippage=3):
     a = trade_asset(coin)
     user = trade_conf().get("account")
-    st = post({"type": "clearinghouseState", "user": user, "dex": a["dex"]} if a["dex"] else {"type": "clearinghouseState", "user": user})
+    st = tpost({"type": "clearinghouseState", "user": user, "dex": a["dex"]} if a["dex"] else {"type": "clearinghouseState", "user": user})
     szi = next((float(x["position"]["szi"]) for x in st.get("assetPositions", []) if x["position"]["coin"] == coin), 0)
     if not szi:
         raise RuntimeError(f"You have no {coin} position.")
@@ -2909,7 +2959,7 @@ def trade_gate(h, write):
 
 
 def trade_log(who, action, detail, ok, error=""):
-    row = {"t": time.time(), "remote": who["remote"], "login": who["login"], "device": who["device"], "ip": who["ip"],
+    row = {"t": time.time(), "net": trade_net(), "remote": who["remote"], "login": who["login"], "device": who["device"], "ip": who["ip"],
            "action": action, "detail": detail, "ok": ok, "error": str(error)[:300]}
     with _trade_log_lock:
         try:
@@ -2947,7 +2997,8 @@ def trade_log_rows(n=15):
 def trade_detail(path, b):
     """A one-line description of a trade request, for the log (never fails, whatever the request holds)."""
     try:
-        return _trade_detail(path, b)
+        d = _trade_detail(path, b)
+        return ("[testnet] " + d) if trade_net() == "testnet" and path != "network" else d
     except Exception:
         return path
 
@@ -2967,6 +3018,8 @@ def _trade_detail(path, b):
         return f"{coin} leverage {b.get('leverage')}x {'cross' if b.get('cross', True) else 'isolated'}"
     if path == "setup":
         return "connect API wallet for " + str(b.get("account") or "")[:42]
+    if path == "network":
+        return "switch trading to " + ("TESTNET" if b.get("testnet") else "MAINNET")
     if path == "remote":
         parts = []
         if "enabled" in b:
@@ -2984,6 +3037,17 @@ def trade_remote_view(who):
     return {"enabled": bool(cfg.get("trade_remote")), "maxUsd": float(cfg.get("trade_remote_max_usd") or 0),
             "owner": ts["owner"], "tailscale": bool(ts["url"]), "here": who["device"], "remote": who["remote"],
             "log": trade_log_rows()}
+
+
+def trade_network_set(b, who):
+    """Mainnet or testnet. Only the computer Perp Desk runs on can switch."""
+    if who["remote"]:
+        raise RuntimeError("Switch between mainnet and testnet on the computer Perp Desk runs on.")
+    cfg = load_config()
+    cfg["trade_testnet"] = bool(b.get("testnet"))
+    save_config(cfg)
+    net = trade_begin()
+    return {"ok": True, "net": net, "setup": bool(trade_conf().get("account"))}
 
 
 def trade_remote_set(b, who):

@@ -57,6 +57,13 @@ it's encrypted for your Windows user (DPAPI); on a Mac only you can read the fil
 and Perp Desk only uses it to sign orders it sends to Hyperliquid. Orders are signed on your computer with Python's
 standard library, and the signatures match Hyperliquid's official SDK. Trading doesn't work on the website.
 
+**Testnet:** the **MAINNET / TESTNET** switch in the Trade tab sends orders to Hyperliquid's practice exchange
+instead ([app.hyperliquid-testnet.xyz](https://app.hyperliquid-testnet.xyz)), with test USDC from its faucet. Testnet
+needs its own API wallet, made on the testnet site; it's kept in `trade-testnet.json`, apart from your mainnet one.
+Orders are signed with Hyperliquid's testnet marker, so they can't count on mainnet. While it's on, the Trade tab shows
+a striped TESTNET banner and every order button says [TESTNET]. The chart still shows mainnet prices; prices on the
+ticket are testnet's. Only the computer Perp Desk runs on can switch.
+
 **Trading from your other devices** (phone, laptop) through Tailscale is off until you turn it on in the Trade tab on
 the PC (🔑 API wallet, then *Trading from other devices*). The key never leaves the PC: other devices send the order and
 the PC signs it. Safeguards:

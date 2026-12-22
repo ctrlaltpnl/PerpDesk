@@ -10,6 +10,7 @@ perp-pings/
 config.json
 wallets.txt
 trade.json
+trade-testnet.json
 *.log
 __pycache__/
 
