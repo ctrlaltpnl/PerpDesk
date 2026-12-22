@@ -2962,18 +2962,37 @@ const voiceQ = []; let voicePlaying = false;
 function speak(e) {
   if (!S || !S.voice || !S.settings.voice_alerts || !["OPENED", "FLIPPED"].includes(e.kind)) return;
   voiceQ.push("/api/voice?id=" + e.id); if (voiceQ.length > 3) voiceQ.splice(0, voiceQ.length - 3);
-  if (!voicePlaying) setTimeout(voiceNext, 450);       // let the beep finish first
+  if (!voicePlaying) { voicePlaying = true; setTimeout(voiceNext, 450); }       // let the beep finish first (once per burst)
 }
 function voiceNext(vol) {
   const src = voiceQ.shift(); if (!src) { voicePlaying = false; return; }
   voicePlaying = true;
-  const a = new Audio(src); a.volume = Math.min(1, vol ?? (S.settings.sound_volume ?? .6) + .25);
-  const next = () => setTimeout(voiceNext, 250);
-  a.onended = next; a.play().catch(next);
-  a.onerror = () => { next(); if (voiceWarned && !src.includes("test=1")) return; voiceWarned = true;   // say why, once
-    fetch(src).then(r => r.json()).then(j => toast("Voice alert didn't play", j.error || "Unknown error", "SHORT")).catch(() => {}); };
+  const c = (actx ||= new AudioContext()), next = () => setTimeout(voiceNext, 250);
+  if (c.state === "suspended") c.resume().catch(() => {});
+  if (c.state !== "running") {                          // the browser won't play sound before the page is clicked
+    voiceHeld = {src, t: Date.now()}; voiceQ.length = 0; voicePlaying = false;
+    if (!voiceAsked) { voiceAsked = true; toast("Voice alerts are waiting", "Click anywhere in Perp Desk once so your browser lets it speak.", "LONG"); }
+    return;
+  }
+  // Web Audio, like the alert sounds: same audio engine, so one click lets both play
+  fetch(src).then(async r => {
+    if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || r.statusText); }
+    return c.decodeAudioData(await r.arrayBuffer());
+  }).then(buf => {
+    const n = c.createBufferSource(), g = c.createGain();
+    g.gain.value = Math.min(1, vol ?? (S.settings.sound_volume ?? .6) + .25);
+    n.buffer = buf; n.connect(g); g.connect(c.destination); n.onended = next; n.start();
+  }).catch(err => {
+    next(); if (voiceWarned && !src.includes("test=1")) return; voiceWarned = true;   // say why, once
+    toast("Voice alert didn't play", err.message || "Unknown error", "SHORT");
+  });
 }
-let voiceWarned = false;
+let voiceWarned = false, voiceAsked = false, voiceHeld = null;
+["pointerdown", "keydown"].forEach(t => addEventListener(t, () => {      // first click after a blocked alert: play it if it's fresh
+  if (!voiceHeld) return; const h = voiceHeld; voiceHeld = null;
+  const c = (actx ||= new AudioContext());
+  c.resume().then(() => { if (Date.now() - h.t < 60e3 && !voicePlaying) { voiceQ.unshift(h.src); voiceNext(); } }).catch(() => {});
+}, true));
 function beep(side) {   // the alert sound for a long or short, from Settings
   const s = (S && S.settings) || {};
   playSound(side === "SHORT" ? s.sound_short || "beep" : s.sound_long || "beep", s.sound_volume ?? .6, side);
