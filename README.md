@@ -21,6 +21,9 @@ account or API key.
 - **Heatmap:** what time of day and week your traders usually trade, in your local time.
 - **Order Flow:** pick coins and watch live buys vs sells, delta and CVD, big trades, order book balance and a trade
   tape that names your tracked wallets, straight from Hyperliquid's trade feed.
+- **Profiles:** a page for any wallet (`#/wallet/0x…`): account value, leverage, margin and liquidation risk, PnL chart and calendar,
+  positions, balances, orders, fills, transfers. Open one from the Leaderboard, a hover card, or by pasting an address into the search box.
+  On the website anyone with the link can see it, no account needed.
 - **Matrix:** the perps positioning matrix: price, open interest, CVD and funding read together to spot healthy trends,
   squeezes, absorption, crowded longs, aggressive shorts and capitulation, plus a liquidation map and whale long/short lean.
 - **See trade:** a candle chart of the coin centered on when a trade was made, with the wallet's fills marked.

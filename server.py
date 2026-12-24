@@ -11,6 +11,7 @@ Nothing to install. Uses only Hyperliquid's public API.
 import base64
 import calendar
 import collections
+import concurrent.futures
 import csv
 import decimal
 import hashlib
@@ -171,7 +172,7 @@ def post(body, timeout=20, retries=3, url=None):
             time.sleep(1.5 * (attempt + 1))
 
 
-def read_account(addr):
+def read_positions(addr):
     st = post({"type": "clearinghouseState", "user": addr})
     pos = {}
     for ap in st.get("assetPositions", []):
@@ -190,16 +191,21 @@ def read_account(addr):
             "roe": float(p.get("returnOnEquity") or 0),
             "margin": float(p.get("marginUsed") or 0),
         }
-    value = float((st.get("marginSummary") or {}).get("accountValue") or 0)
-    # Spot balances count too (the leaderboard includes them). Stablecoins at face value,
-    # other tokens at what was paid for them (good enough for a rough total).
-    try:
-        for b in post({"type": "spotClearinghouseState", "user": addr}).get("balances", []):
-            total = float(b.get("total") or 0)
-            value += total if b.get("coin", "").upper().startswith(("USD", "USDT")) else float(b.get("entryNtl") or 0)
-    except Exception:
-        pass
-    return value, pos
+    return pos
+
+
+_acct_value = {}            # addr -> (fetched_at, dollars)
+
+
+def account_value(addr, max_age=600):
+    """What the whole account is worth, as Hyperliquid itself adds it up (perps on every market, spot, staking, vaults).
+    Adding up the parts here goes wrong: on unified and portfolio margin accounts the spot balance already includes the
+    perps margin. This request costs 10x a position check, so it's reused for 10 minutes."""
+    hit = _acct_value.get(addr)
+    if not hit or time.time() - hit[0] > max_age:
+        hist = (dict(post({"type": "portfolio", "user": addr}, retries=2)).get("day") or {}).get("accountValueHistory") or []
+        _acct_value[addr] = hit = (time.time(), float(hist[-1][1]) if hist else 0.0)
+    return hit[1]
 
 
 def recent_fills(addr):
@@ -413,11 +419,15 @@ def poll_once():
         todo = dict(wallets)
     for addr, label in todo.items():
         try:
-            value, pos = read_account(addr)
+            pos = read_positions(addr)
         except Exception as e:
             with lock:
                 snapshots.setdefault(addr, {})["error"] = str(e)[:120]
             continue
+        try:
+            value = account_value(addr)
+        except Exception:                       # keep the last total; positions and alerts carry on without it
+            value = _acct_value.get(addr, (0, None))[1]
         with lock:
             prev = snapshots.get(addr)
         if prev and "positions" in prev:
@@ -832,7 +842,7 @@ def acct_worker():
                 acct_cv.wait()
             addr = acct_q.pop(0)
         try:
-            acct_values[addr] = (read_account(addr)[0], time.time())   # perps plus spot, like the Wallets tab
+            acct_values[addr] = (account_value(addr), time.time())     # the whole account, like the Wallets tab
         except Exception:
             pass
         finally:
@@ -1232,6 +1242,7 @@ def _build_markets():
                          "maxLev": u.get("maxLeverage"),
                          "group": BUILDER_GROUP if dex else groups.get(u["name"], "Other")})
         by_dex[dex] = (time.time(), rows)
+        _markets.setdefault("settles", {})[dex] = meta.get("collateralToken", 0)      # the token it settles in (0 = USDC)
     rows = [r for d in [""] + _markets["dexs"] for r in by_dex.get(d, (0, []))[1]]
     if rows:
         _markets.update(at=time.time(), rows=rows)
@@ -1329,16 +1340,112 @@ def profile(addr):
     # traders you don't track (e.g. from the Leaderboard): read their positions now
     if addr not in wallets:
         try:
-            value, pos = read_account(addr)
+            pos = read_positions(addr)
         except Exception:
-            value, pos = None, {}
+            pos = {}
         lb = next((r for r in lb_cache["rows"] or [] if r["address"] == addr), None)
-        out.update(name=(lb or {}).get("name") or "", value=value, positions=pos,
+        out.update(name=(lb or {}).get("name") or "", value=out["accountValue"], positions=pos,
                    long=sum(p["value"] for p in pos.values() if p["side"] == "LONG"),
                    short=sum(p["value"] for p in pos.values() if p["side"] == "SHORT"),
                    style=styles.get(addr))
     _profiles[addr] = (time.time(), out)
     return out
+
+
+# ---------- profile page (#/wallet/0x...) ----------
+# Everything public about one wallet, any wallet. This side only fetches: each part is cached on its own and a part that
+# fails is named in "errors" (or is null in "dexs"), never left out quietly. The page (wpRead in index.html) does all the
+# math, and the website's engine.js sends the same payload, so every build shows the same numbers.
+
+_wp = {}                    # (address, part) -> (fetched_at, data)
+_wp_prices = {"at": 0, "px": {}, "pairs": {}}
+_wp_pool = concurrent.futures.ThreadPoolExecutor(12)
+WP_ROWS = 200               # orders, fills and transfers sent to the page
+
+
+def wp_part(addr, part, ttl, fetch):
+    hit = _wp.get((addr, part))
+    if hit and time.time() - hit[0] < ttl:
+        return hit
+    if len(_wp) > 3000:
+        for k in sorted(list(_wp), key=lambda k: _wp.get(k, (0,))[0])[:1000]:
+            _wp.pop(k, None)
+    _wp[(addr, part)] = hit = (time.time(), fetch())
+    return hit
+
+
+def wp_prices():
+    """Dollar price of every spot token (by token number), and the names behind spot pairs like @107. Cached a minute."""
+    if time.time() - _wp_prices["at"] > 60:
+        meta, ctxs = post({"type": "spotMetaAndAssetCtxs"}, timeout=10, retries=2)
+        mark = {c["coin"]: float(c.get("markPx") or 0) for c in ctxs}
+        names = {t["index"]: t["name"] for t in meta["tokens"]}
+        px, pairs = {0: 1.0}, {}
+        for u in sorted(meta["universe"], key=lambda u: u["tokens"][1] != 0):      # USDC pairs first
+            base, quote = u["tokens"]
+            pairs[u["name"]] = f"{names.get(base, '?')}/{names.get(quote, '?')}"
+            if base not in px and quote in px and mark.get(u["name"]):
+                px[base] = mark[u["name"]] * px[quote]
+        _wp_prices.update(at=time.time(), px=px, pairs=pairs)
+    return _wp_prices
+
+
+def wp_transfers(addr):
+    """Newest deposits, withdrawals and transfers. Hyperliquid answers oldest first and stops at 2000 rows, so a busy
+    wallet gets a shorter window until the newest rows fit."""
+    rows = []
+    for days in (90, 14, 2, 0.25):
+        rows = post({"type": "userNonFundingLedgerUpdates", "user": addr, "startTime": int((time.time() - days * 86400) * 1000)},
+                    timeout=12, retries=2)
+        if len(rows) < 2000:
+            break
+    return sorted(rows, key=lambda r: -r["time"])[:WP_ROWS]
+
+
+def wallet_page(addr):
+    if not _markets["dexs"]:
+        all_markets()                                   # also learns the builder markets and what each one settles in
+    ask = lambda **body: post({**body, "user": addr}, timeout=10, retries=2)
+    top = lambda rows, key: {"n": len(rows), "rows": sorted(rows, key=lambda r: -r[key])[:WP_ROWS]}
+    parts = {
+        "mode": (300, lambda: ask(type="userAbstraction")),
+        "spot": (20, lambda: ask(type="spotClearinghouseState")),
+        "portfolio": (120, lambda: dict(ask(type="portfolio"))),
+        "staking": (300, lambda: ask(type="delegatorSummary")),
+        "vaults": (300, lambda: ask(type="userVaultEquities")),
+        "orders": (45, lambda: top(ask(type="frontendOpenOrders", dex="ALL_DEXS"), "timestamp")),
+        "fills": (90, lambda: top(ask(type="userFills", aggregateByTime=True), "time")),
+        "transfers": (180, lambda: wp_transfers(addr)),
+    }
+    dexs = [""] + _markets["dexs"]
+    for dex in dexs:
+        parts["dex:" + dex] = (20, lambda dex=dex: ask(type="clearinghouseState", **({"dex": dex} if dex else {})))
+    jobs = {k: _wp_pool.submit(wp_part, addr, k, ttl, fn) for k, (ttl, fn) in parts.items()}
+    jobs["prices"] = _wp_pool.submit(wp_prices)
+    got, errors = {}, []
+    for k, j in jobs.items():
+        try:
+            got[k] = j.result()
+        except Exception:
+            errors.append(k)
+    data = {k: got[k][1] if k in got else None for k in parts}
+    if not any(data["dex:" + d] for d in dexs) and data["portfolio"] is None:
+        raise RuntimeError("Couldn't load this wallet. Hyperliquid didn't respond. Try again.")
+    if not _markets["dexs"]:
+        errors.append("dexs")                           # the list of builder markets itself is missing
+    coins = {r["coin"] for k in ("orders", "fills") if data[k] for r in data[k]["rows"]}
+    prices = got.get("prices") or {"px": {}, "pairs": {}}
+    held = {b["token"] for b in (data["spot"] or {}).get("balances", [])} | {0, 150}       # 150 = HYPE, for staking
+    st = styles.get(addr)
+    if not st:
+        queue_style(addr, front=True)
+    lb = next((r for r in lb_cache["rows"] or [] if r["address"] == addr), None)
+    return {"address": addr, "name": wallets.get(addr) or (lb or {}).get("name") or "",
+            "at": min(got[k][0] for k in got if k == "spot" or k.startswith("dex:")) if any(k == "spot" or k.startswith("dex:") for k in got) else None,
+            "dexs": {d: data["dex:" + d] for d in dexs}, "settles": _markets.get("settles", {}),
+            "prices": {str(t): p for t, p in prices["px"].items() if t in held}, "pairs": {c: prices["pairs"][c] for c in coins if c in prices["pairs"]},
+            "style": {k: st.get(k) for k in ("style", "holdMin", "trips", "perDay")} if st else None, "errors": errors,
+            **{k: data[k] for k in ("mode", "spot", "portfolio", "staking", "vaults", "orders", "fills", "transfers")}}
 
 
 # ---------- Matrix: price, OI, CVD and funding read together, plus a liquidation map and whale lean ----------
@@ -2074,6 +2181,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(400, {"error": "bad address"})
             try:
                 return self.send(200, profile(addr))
+            except Exception as e:
+                return self.send(502, {"error": str(e)[:200]})
+        if url.path == "/api/wallet-page":
+            addr = q.get("address", "").lower()
+            if not ADDR_RE.fullmatch(addr):
+                return self.send(400, {"error": "That isn't a valid wallet address."})
+            try:
+                return self.send(200, wallet_page(addr))
             except Exception as e:
                 return self.send(502, {"error": str(e)[:200]})
         if url.path in ("/chart", "/chart.html"):

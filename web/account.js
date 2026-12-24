@@ -28,7 +28,7 @@
   const domReady = new Promise(r => (document.readyState === "loading" ? addEventListener("DOMContentLoaded", r) : r()));
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   let session = load(SESSION), engine = null, pushT = null, pushing = Promise.resolve(), seq = 0;
-  let saveState = { s: "", at: 0, err: "" };
+  let saveState = { s: "", at: 0, err: "" }, started = false;
 
   // ---------- Supabase ----------
   async function call(path, { method = "GET", body, auth = false, headers = {} } = {}) {
@@ -173,13 +173,31 @@
     }
     domReady.then(() => {
       drawChip();
+      started = true;
       if (link && link.type === "recovery" && session) show("newpass");
       else if (link && link.error) show("login", { error: link.error });
       else if (link && session) say("Signed in", session.user.email);
-      else if (!session && !guestOk()) show("signup", { first: true });
+      else wall();
     });
   }
-  window.PD_ACCOUNT = { start, changed };
+  // Profile pages (#/wallet/0x...) open without an account, so a shared link just works. Everything else still asks:
+  // the page calls wall() whenever the section changes, and while visiting, clicks that lead elsewhere offer the sign-up.
+  const visiting = () => !session && !guestOk() && /^#\/wallet\//.test(location.hash);
+  function wall() {
+    if (!started) return;
+    const box = document.getElementById("acct");
+    if (visiting()) { if (box && box.dataset.wall) box.remove(); }
+    else if (!session && !guestOk() && !(box && box.dataset.wall)) show("signup", { first: true });
+  }
+  document.addEventListener("click", e => {
+    const t = e.target;
+    if (!started || !visiting() || t.closest("#acct, #acctBtn, #modal, #webNote")) return;
+    if (t.closest("#tab-profile") && !t.closest("#wpBack, [data-track], [data-coingo], [data-heat]")) return;
+    if (!t.closest("button, a, input, select, [data-track], [data-coingo], [data-heat], [data-tick]")) return;
+    e.preventDefault(); e.stopPropagation();
+    show("signup");
+  }, true);
+  window.PD_ACCOUNT = { start, changed, wall };
 
   async function signIn(email, password) {
     keep(await call("/auth/v1/token?grant_type=password", { method: "POST", body: { email, password } }));
@@ -260,6 +278,7 @@
       document.body.appendChild(wrap);
     }
     const closable = !opt.first;
+    wrap.dataset.wall = opt.first ? "1" : "";
     const close = () => wrap.remove();
     wrap.onclick = e => { if (e.target === wrap && closable) close(); };
     wrap.onkeydown = e => { if (e.key === "Escape" && closable) close(); };

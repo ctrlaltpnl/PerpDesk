@@ -93,7 +93,7 @@
   }
 
   // ---------- reading accounts ----------
-  async function readAccount(addr) {
+  async function readPositions(addr) {
     const st = await post({ type: "clearinghouseState", user: addr });
     const pos = {};
     for (const ap of st.assetPositions || []) {
@@ -103,14 +103,16 @@
         entry: +(p.entryPx || 0), lev: (p.leverage || {}).value, upnl: +(p.unrealizedPnl || 0),
         liq: p.liquidationPx ? +p.liquidationPx : null, roe: +(p.returnOnEquity || 0), margin: +(p.marginUsed || 0) };
     }
-    let value = +((st.marginSummary || {}).accountValue || 0);
-    try {   // spot balances count too: stablecoins at face value, other tokens at what was paid
-      for (const b of (await post({ type: "spotClearinghouseState", user: addr })).balances || []) {
-        const c = (b.coin || "").toUpperCase();
-        value += c.startsWith("USD") ? +(b.total || 0) : +(b.entryNtl || 0);
-      }
-    } catch {}
-    return [value, pos];
+    return pos;
+  }
+  // The whole account as Hyperliquid adds it up (same as server.py's account_value). Reused for 10 minutes.
+  const acctValue = {};
+  async function accountValue(addr, maxAge = 600) {
+    const hit = acctValue[addr];
+    if (hit && now() - hit[0] <= maxAge) return hit[1];
+    const hist = ((Object.fromEntries(await post({ type: "portfolio", user: addr }, 2)).day || {}).accountValueHistory) || [];
+    acctValue[addr] = [now(), hist.length ? +hist[hist.length - 1][1] : 0];
+    return acctValue[addr][1];
   }
   const recentFills = addr => post({ type: "userFills", user: addr }).catch(() => null);
 
@@ -178,8 +180,9 @@
     const c = cfg();
     for (const [addr, label] of Object.entries({ ...wallets })) {
       let value, pos;
-      try { [value, pos] = await readAccount(addr); }
+      try { pos = await readPositions(addr); }
       catch (e) { (snapshots[addr] = snapshots[addr] || {}).error = String(e.message || e).slice(0, 120); continue; }
+      try { value = await accountValue(addr); } catch { value = (acctValue[addr] || [0, null])[1]; }      // keep the last total; alerts carry on without it
       if (!(addr in wallets)) continue;                 // removed while we were reading it
       const prev = snapshots[addr];
       let changed = false;
@@ -403,7 +406,7 @@
     for (;;) {
       if (!acctQ.length) await new Promise(r => (acctWake = r));
       const a = acctQ.shift();
-      try { acctValues[a] = [(await readAccount(a))[0], now()]; } catch {}   // perps plus spot, like the Wallets tab
+      try { acctValues[a] = [await accountValue(a), now()]; } catch {}   // the whole account, like the Wallets tab
       acctQueued.delete(a);
       await sleep(500);
     }
@@ -560,6 +563,7 @@
                     group: dex ? BUILDER_GROUP : groups[u.name] || "Other" });
       });
       mk.byDex[dex] = [now(), rows];
+      (mk.settles = mk.settles || {})[dex] = meta.collateralToken || 0;      // the token it settles in (0 = USDC)
     }));
     const rows = ["", ...mk.dexs].flatMap(d => (mk.byDex[d] || [0, []])[1]);
     if (rows.length) Object.assign(mk, { at: now(), rows });
@@ -588,16 +592,85 @@
                   monthCurve: pm, weekCurve: pts((data.week || {}).pnlHistory), accountValue: av.length ? av[av.length - 1][1] : null,
                   volMonth: +(month.vlm || 0) };
     if (!(addr in wallets)) {
-      let value = null, pos = {};
-      try { [value, pos] = await readAccount(addr); } catch {}
+      let pos = {};
+      try { pos = await readPositions(addr); } catch {}
       const l = (lb.rows || []).find(r => r.address === addr);
       const ps = Object.values(pos);
-      Object.assign(out, { name: (l || {}).name || "", value, positions: pos,
+      Object.assign(out, { name: (l || {}).name || "", value: out.accountValue, positions: pos,
         long: ps.filter(p => p.side === "LONG").reduce((s, p) => s + p.value, 0),
         short: ps.filter(p => p.side === "SHORT").reduce((s, p) => s + p.value, 0), style: styles[addr] || null });
     }
     profiles[addr] = [now(), out];
     return out;
+  }
+
+  // ---------- profile page (#/wallet/0x...): the same payload as server.py's wallet_page ----------
+  const wpCache = new Map(), wpPrices = { at: 0, px: {}, pairs: {} }, WP_ROWS = 200;
+  async function wpPart(addr, part, ttl, fetchIt) {
+    const key = addr + "|" + part, hit = wpCache.get(key);
+    if (hit && now() - hit[0] < ttl) return hit;
+    if (wpCache.size > 600) [...wpCache.keys()].slice(0, 200).forEach(k => wpCache.delete(k));
+    const row = [now(), await fetchIt()];
+    wpCache.delete(key); wpCache.set(key, row);
+    return row;
+  }
+  async function spotPrices() {
+    if (now() - wpPrices.at > 60) {
+      const [m, ctxs] = await post({ type: "spotMetaAndAssetCtxs" }, 2);
+      const mark = Object.fromEntries(ctxs.map(c => [c.coin, +(c.markPx || 0)])), names = Object.fromEntries(m.tokens.map(t => [t.index, t.name]));
+      const px = { 0: 1 }, pairs = {};
+      for (const u of m.universe.slice().sort((a, b) => (a.tokens[1] !== 0) - (b.tokens[1] !== 0))) {      // USDC pairs first
+        const [base, quote] = u.tokens;
+        pairs[u.name] = `${names[base] || "?"}/${names[quote] || "?"}`;
+        if (!(base in px) && quote in px && mark[u.name]) px[base] = mark[u.name] * px[quote];
+      }
+      Object.assign(wpPrices, { at: now(), px, pairs });
+    }
+    return wpPrices;
+  }
+  async function wpTransfers(user) {       // oldest first and capped at 2000 rows: shorten the window until the newest fit
+    let rows = [];
+    for (const days of [90, 14, 2, 0.25]) {
+      rows = await post({ type: "userNonFundingLedgerUpdates", user, startTime: Math.floor((now() - days * 86400) * 1000) }, 2);
+      if (rows.length < 2000) break;
+    }
+    return rows.sort((a, b) => b.time - a.time).slice(0, WP_ROWS);
+  }
+  async function walletPage(addr) {
+    if (!mk.dexs.length) await allMarkets();
+    const ask = body => post({ ...body, user: addr }, 2);
+    const top = (rows, key) => ({ n: rows.length, rows: rows.sort((a, b) => b[key] - a[key]).slice(0, WP_ROWS) });
+    const parts = {
+      mode: [300, () => ask({ type: "userAbstraction" })],
+      spot: [20, () => ask({ type: "spotClearinghouseState" })],
+      portfolio: [120, async () => Object.fromEntries(await ask({ type: "portfolio" }))],
+      staking: [300, () => ask({ type: "delegatorSummary" })],
+      vaults: [300, () => ask({ type: "userVaultEquities" })],
+      orders: [45, async () => top(await ask({ type: "frontendOpenOrders", dex: "ALL_DEXS" }), "timestamp")],
+      fills: [90, async () => top(await ask({ type: "userFills", aggregateByTime: true }), "time")],
+      transfers: [180, () => wpTransfers(addr)],
+    };
+    const dexs = ["", ...mk.dexs], got = {}, errors = [];
+    for (const dex of dexs) parts["dex:" + dex] = [20, () => ask(dex ? { type: "clearinghouseState", dex } : { type: "clearinghouseState" })];
+    let prices = { px: {}, pairs: {} };
+    await Promise.all([
+      ...Object.entries(parts).map(([k, [ttl, fn]]) => wpPart(addr, k, ttl, fn).then(r => (got[k] = r), () => errors.push(k))),
+      spotPrices().then(p => (prices = p), () => errors.push("prices")),
+    ]);
+    const data = k => (got[k] ? got[k][1] : null);
+    if (!dexs.some(d => data("dex:" + d)) && !data("portfolio")) throw Object.assign(new Error("Couldn't load this wallet. Hyperliquid didn't respond. Try again."), { code: 502 });
+    if (!mk.dexs.length) errors.push("dexs");
+    const coins = new Set(["orders", "fills"].flatMap(k => (data(k) ? data(k).rows.map(r => r.coin) : [])));
+    const held = new Set([0, 150, ...((data("spot") || {}).balances || []).map(b => b.token)]);             // 150 = HYPE, for staking
+    const st = styles[addr], l = (lb.rows || []).find(r => r.address === addr);
+    if (!st) queueStyle(addr, true);
+    const ats = Object.keys(got).filter(k => k === "spot" || k.startsWith("dex:")).map(k => got[k][0]);
+    return { address: addr, name: wallets[addr] || (l || {}).name || "", at: ats.length ? Math.min(...ats) : null,
+      dexs: Object.fromEntries(dexs.map(d => [d, data("dex:" + d)])), settles: mk.settles || {},
+      prices: Object.fromEntries(Object.entries(prices.px).filter(([t]) => held.has(+t))),
+      pairs: Object.fromEntries([...coins].filter(c => prices.pairs[c]).map(c => [c, prices.pairs[c]])),
+      style: st ? { style: st.style, holdMin: st.holdMin, trips: st.trips, perDay: st.perDay } : null, errors,
+      ...Object.fromEntries(["mode", "spot", "portfolio", "staking", "vaults", "orders", "fills", "transfers"].map(k => [k, data(k)])) };
   }
 
   // ---------- profile pictures from your Pinterest board ----------
@@ -1138,6 +1211,11 @@
         const addr = (q.address || "").toLowerCase();
         if (!ADDR_RE.test(addr)) throw Object.assign(new Error("bad address"), { code: 400 });
         return profile(addr);
+      }
+      case "/api/wallet-page": {
+        const addr = (q.address || "").toLowerCase();
+        if (!ADDR_RE.test(addr)) throw Object.assign(new Error("That isn't a valid wallet address."), { code: 400 });
+        return walletPage(addr);
       }
       case "/api/candles": {
         const iv = q.interval || "15m";

@@ -526,6 +526,66 @@ tr.wgroup.fav b { color: #ffd400; }
 @media (max-width: 900px) { .td-grid { grid-template-columns: 1fr; } .td-chart .mchart { height: 340px; } }
 @media (max-width: 1100px) { .icon-btn .lbl { display: none; } }
 @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+/* ---------- profile page (#/wallet/0x...) ---------- */
+.wp-crumb { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; font: 600 12px var(--mono); color: var(--grey); }
+.wp-page { display: grid; grid-template-columns: 290px minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+.wp-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.wp-lbl { font: 700 10px var(--mono); letter-spacing: .8px; text-transform: uppercase; color: var(--grey); }
+.wp-id, .wp-stat { padding: 14px; }
+.wp-id .row1 { display: flex; gap: 12px; align-items: center; }
+.wp-id .row1 > div { min-width: 0; }
+.wp-name { font: 800 17px var(--display); overflow-wrap: anywhere; }
+.wp-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+.wp-actions .btn { text-align: center; padding: 6px 4px; }
+.wp-big { font: 700 24px var(--mono); margin: 4px 0 12px; }
+.wp-kv { display: flex; justify-content: space-between; gap: 10px; padding: 5px 0; font: 600 12px var(--mono); border-top: 1px solid var(--line); }
+.wp-kv > span:first-child { color: var(--grey); }
+.wp-stat .wp-sect { margin: 14px 0 4px; }
+.wp-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+.wp-tile { padding: 12px; min-width: 0; }
+.wp-tile .v { font: 700 21px var(--mono); margin: 8px 0; white-space: nowrap; }
+.wp-tile .v small { font: 600 11px var(--mono); color: var(--grey); }
+.wp-tile .sub { margin-top: 8px; font: 600 11px var(--mono); color: var(--grey); display: flex; justify-content: space-between; gap: 2px 8px; flex-wrap: wrap; }
+.wp-tile .part { margin-top: 6px; font: 600 11px var(--mono); color: var(--warn); }
+.wp-bar { height: 12px; border: 2px solid #000; background: var(--soft); position: relative; overflow: hidden; }
+.wp-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--long); }
+.wp-bar i.warn { background: var(--warn); } .wp-bar i.bad { background: var(--short); }
+.wp-bar.mid::after { content: ""; position: absolute; left: calc(50% - 1px); top: 0; bottom: 0; width: 2px; background: var(--ink); }
+.wp-tabs { display: flex; gap: 4px; flex-wrap: wrap; padding: 8px 10px 0; border-bottom: 2px solid #000; align-items: flex-end; background: var(--soft); }
+.wp-tabs button { background: none; border: 2px solid transparent; border-bottom: 0; padding: 6px 11px; color: var(--grey); cursor: pointer; font: 700 11px var(--mono); text-transform: uppercase; }
+.wp-tabs button:hover { color: var(--ink); }
+.wp-tabs button.on { background: var(--lime); color: var(--on-accent); border-color: #000; }
+.wp-tabs .rng { display: flex; gap: 2px; padding-bottom: 6px; margin-left: 10px; }
+.wp-tabs .rng button { padding: 2px 7px; border-bottom: 2px solid transparent; } .wp-tabs .rng button.on { border-color: #000; }
+.wp-chart { padding: 14px; position: relative; min-height: 340px; }
+.wp-chart svg { display: block; width: 100%; height: 260px; cursor: crosshair; }
+.wp-chart text { font: 600 10px var(--mono); fill: var(--grey); }
+.wp-chart .cal-d { height: 34px; } .wp-chart .cal-d i { font-size: 10px; }
+.wp-rows { max-height: 520px; overflow: auto; }
+.wp-rows th { position: sticky; top: 0; z-index: 1; }
+.wp-tag { display: inline-block; background: var(--soft); border: 1px solid #000; padding: 0 4px; margin-left: 5px; font: 700 10px var(--mono); color: var(--grey); }
+.wp-feed .ph { padding: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; border-bottom: 2px solid #000; background: var(--soft); }
+.wp-feed h3 { margin: 0; font: 800 13px var(--display); letter-spacing: .5px; }
+.wp-feed .list { max-height: 760px; overflow-y: auto; }
+.wp-feed .it { display: flex; gap: 10px; padding: 9px 12px; border-top: 1px solid var(--line); align-items: center; }
+.wp-feed .it:first-child { border-top: 0; }
+.wp-feed .t { flex: 1; min-width: 0; } .wp-feed .t b { display: block; font: 700 12px var(--sans); }
+.wp-feed .t small, .wp-feed .when { font: 500 11px var(--mono); color: var(--grey); } .wp-feed .when { text-align: right; font-size: 10px; white-space: nowrap; }
+.wp-ic { width: 24px; height: 24px; flex: none; display: grid; place-items: center; border: 2px solid #000; background: var(--violet); color: #fff; font: 800 11px var(--mono); }
+.wp-secs { display: none; }
+@media (max-width: 1240px) { .wp-page { grid-template-columns: 270px minmax(0, 1fr); } .wp-right { grid-column: 1 / -1; } .wp-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+  .wp-page { grid-template-columns: minmax(0, 1fr); gap: 12px; } .wp-tiles { gap: 10px; }
+  .wp-col { display: contents; } #wpTiles { order: 2; } #wpBody .wp-page .card { order: 3; } #wpBody #wpId { order: 1; } #wpBody #wpStats { order: 4; }      /* one column: name, tiles, chart, then the details */
+  body:not(.app) #wpBack { display: none; }      /* it's in the header */
+  .wp-tile .v { font-size: 18px; } .wp-actions .btn { min-height: 44px; display: grid; place-items: center; }
+  .wp-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .wp-tabs .spacer { display: none; } .wp-tabs button { flex: none; padding-top: 10px; padding-bottom: 10px; }
+  .wp-secs { display: grid; grid-template-columns: repeat(3, 1fr); margin-bottom: 12px; border: 2px solid #000; box-shadow: 3px 3px 0 #000; }
+  .wp-secs button { min-height: 44px; background: var(--soft); border: 0; color: var(--grey); font: 700 12px var(--mono); cursor: pointer; }
+  .wp-secs button.on { background: var(--lime); color: var(--on-accent); }
+  #wpBody:not([data-sec="overview"]) .wp-o, #wpBody:not([data-sec="overview"]) .wp-o > *, #wpBody:not([data-sec="positions"]) .wp-p, #wpBody:not([data-sec="activity"]) .wp-a, #wpBody:not([data-sec="activity"]) .wp-a > * { display: none; }
+  body:not(.app) .wp-rows table { display: table; }
+}
 /* phones and narrow windows (website): a header that says where you are, and the sections as a tab bar at the bottom */
 .mhead, #mhAct, #mnav, .fbtn.mob-only { display: none; }
 @media (max-width: 760px) {
@@ -615,7 +675,7 @@ tr.wgroup.fav b { color: #ffd400; }
   <!-- Wallets -->
   <section id="tab-wallets">
     <div class="toolbar">
-      <input id="wSearch" placeholder="Search name or address" style="width:260px">
+      <input id="wSearch" placeholder="Search name or address" title="Paste any wallet address and press Enter to open its profile" style="width:260px">
       <button class="btn primary" id="addBtn">+ Add wallet</button>
       <button class="btn" data-find title="Find a fomo or pump.fun trader's wallet from a position they shared">🔎 Find account</button>
       <button class="btn" id="importBtn">Import</button>
@@ -791,6 +851,13 @@ tr.wgroup.fav b { color: #ffd400; }
     <p class="hint" id="lbHint">Est. start = account value minus all-time PnL. Deposits and withdrawals make it rough.
       Style = how long they usually hold a position, from their last 2,000 trades. Worked out in the background at about 10 seconds per trader (Hyperliquid's limit), then saved for 3 days.</p>
   </section>
+  <!-- Profile page of one wallet: #/wallet/0x... -->
+  <section id="tab-profile" hidden>
+    <div class="wp-crumb"><button class="btn small" id="wpBack">← Back</button><span id="wpStamp"></span><div class="spacer"></div>
+      <input class="field" id="wpGo" placeholder="Open any wallet: 0x…" spellcheck="false" autocomplete="off" style="width:230px"></div>
+    <div id="wpBody" data-sec="overview"></div>
+  </section>
+
   <section id="tab-trade" hidden>
     <div id="tdSetup"></div>
     <div id="tdTestStripe" class="td-testnet" hidden><div>TESTNET: practice orders on Hyperliquid's test exchange. Test money only, nothing here touches your real account.
@@ -859,6 +926,7 @@ tr.wgroup.fav b { color: #ffd400; }
 
 <div class="drawer" id="drawer">
   <div class="head"><div id="dAv"></div><div style="flex:1;min-width:0"><div class="name" id="dName"></div><div class="addr" id="dAddr"></div></div>
+    <button class="btn small primary" id="dProf">Full profile</button>
     <button class="btn small" id="dEdit">✎ Edit</button>
     <a class="btn small" id="dDash" target="_blank" rel="noopener">HyperDash ↗</a>
     <button class="btn small" id="dClose">✕</button></div>
@@ -969,6 +1037,7 @@ function renderProfile(addr, d) {
     ${w.untracked ? `<div class="who" style="justify-content:space-between;margin:-2px 0 8px">${w.style ? styleBadge(w.style) : '<span class="dim">From the Leaderboard</span>'}
       <span><button class="btn small primary" data-track="${addr}" data-name="${esc(lbMap[addr] && lbMap[addr].name || "")}">+ Track</button>
       <a class="btn small" href="https://hyperdash.info/trader/${addr}" target="_blank" rel="noopener">↗</a></span></div>` : ""}
+    <div style="margin:0 0 8px"><button class="btn small" data-profile="${addr}">Full profile →</button></div>
     <div class="pc-foot">${w.loading ? '<span class="dim">Loading positions…</span>' : `<b>${n}</b> open position${n === 1 ? "" : "s"}${n ? ` · <span class="pos">${money(w.long)} long</span> · <span class="neg">${money(w.short)} short</span>` : ""}`}
       ${n ? `<div class="pc-pos">${pos.slice(0, 4).map(([c, p]) => `${coinIcon(c, 16)}<span><b>${esc(c)}</b> <span class="pill ${p.side}">${p.side}</span></span><span class="num">${money(p.value)}</span><span class="num ${cls(p.upnl)}">${money(p.upnl, 1)}</span>`).join("")}</div>
         ${n > 4 ? `<div class="dim" style="font-size:11px;margin-top:5px">+${n - 4} more</div>` : ""}` : ""}</div>`;
@@ -1101,6 +1170,8 @@ const coinLink = (c, size) => `<span class="coin" data-coingo="${esc(c)}" title=
 
 // ---------- tabs ----------
 function showTab(name) {
+  if (name === "profile") { if (tab !== "profile") wp.from = tab; }
+  else if (wpHash() !== undefined) history.pushState(null, "", location.pathname + location.search);   // leaving a profile: Back returns to it
   tab = name; document.querySelectorAll("nav button, #mnav button").forEach(x => x.classList.toggle("on", x.dataset.tab === name));
   document.querySelectorAll("main > section").forEach(s => s.hidden = s.id !== "tab-" + tab);
   if (tab === "live") { unseen = 0; $("#liveBadge").hidden = true; }
@@ -1111,6 +1182,8 @@ function showTab(name) {
   if (tab === "flow") { flowConnect(); loadMarkets().then(() => renderFlow(true)); }
   if (tab === "matrix") { renderMatrix(); loadMarkets().then(fillCoinList); loadMatrix(); }
   if (tab === "trade") tdOpen();
+  if (tab === "profile") wpLoad();
+  if (window.PD_ACCOUNT) PD_ACCOUNT.wall();      // website: profiles are open to everyone, the rest needs an account
   render();
 }
 document.querySelectorAll("nav button, #mnav button").forEach(b => b.onclick = () => { showTab(b.dataset.tab); if (b.closest("#mnav")) scrollTo(0, 0); });
@@ -1136,7 +1209,7 @@ async function refresh() {
 }
 setInterval(refresh, 3000); refresh();
 
-function render() { if (!S) return; if (tab === "wallets") renderWallets(); if (tab === "live") renderLive(); if (tab === "monitor") renderMonitor(); mobHead(); }
+function render() { if (!S) return; if (tab === "wallets") renderWallets(); if (tab === "live") renderLive(); if (tab === "monitor") renderMonitor(); if (tab === "profile") wpDrawId(); mobHead(); }
 
 // ---------- phone header: what this tab shows, plus its main action ----------
 const TAB_TITLE = {wallets: "Wallets", live: "Live Trades", monitor: "Monitor", leaders: "Leaderboard", heat: "Heatmap", flow: "Order Flow", matrix: "Matrix", trade: "Trade"};
@@ -1168,6 +1241,7 @@ function mobHead() {
   }
   if (tab === "trade" && td.a && td.a.setup) { title = "Trade " + td.coin; sub = `Account ${money(td.a.value)} · withdrawable ${money(td.a.withdrawable)}`; }
   else if (tab === "trade") sub = "Your Hyperliquid orders through an API wallet";
+  if (tab === "profile") { title = wp.d ? wpWallet().label : "Profile"; sub = WP_ADDR.test(wp.addr) ? short(wp.addr) + (wp.d ? " · " + money(wp.r.total) : "") : ""; act = ["← Back", () => showTab(wp.from)]; }
   $("#mhTitle").textContent = title; $("#mhSub").innerHTML = sub;
   const b = $("#mhAct"); b.hidden = !act; if (act) { b.textContent = act[0]; b.onclick = act[1]; } b.classList.toggle("on", !!(act && act[2]));
   $("#mLiveBadge").textContent = $("#liveBadge").textContent; $("#mLiveBadge").hidden = $("#liveBadge").hidden;
@@ -2292,7 +2366,7 @@ async function loadAppTraders() {
   r.rows.forEach(x => lbMap[x.address] = {...x, name: ""}); lbRows = r.rows;
   $("#lbBody").innerHTML = r.rows.map((x, i) => { const w = W(x.address);
     return `<tr><td class="dim">${i+1}</td>
-    <td><div class="who">${avatar(w || {address: x.address, label: x.app}, 24)}<span class="addr" data-copy="${x.address}">${short(x.address)}</span> ${w ? "<b>"+esc(w.label)+"</b>" : ""}
+    <td><div class="who">${avatar(w || {address: x.address, label: x.app}, 24)}<span class="addr" data-copy="${x.address}" title="Copy">${short(x.address)}</span> <span class="name" data-profile="${x.address}" title="Open their profile">${w ? esc(w.label) : "Profile"}</span>
       ${appBadge(x.app, "Trades perps through " + x.app)}</div></td>
     <td>${x.style || i < 60 ? styleBadge(x.style) : '<span class="dim" title="Worked out for the top 60 only. Sort or filter to bring them up.">–</span>'}</td>
     <td>${miniHours(x.hours, x.style, x.address)}</td><td>${coinMix(x.coins)}</td>
@@ -2317,7 +2391,7 @@ async function loadLeaders() {
   if (r.pending) lbTimer = setTimeout(() => { if (tab === "leaders") loadLeaders(); }, 6000);   // fill in styles as they arrive
   r.rows.forEach(x => lbMap[x.address] = x); lbRows = r.rows;
   $("#lbBody").innerHTML = r.rows.map((x,i) => `<tr><td class="dim">${i+1}</td>
-    <td><div class="who">${avatar(W(x.address) || {address: x.address, label: x.name || "HL"}, 24)}<span class="addr" data-copy="${x.address}">${short(x.address)}</span> ${x.name ? "<b>"+esc(x.name)+"</b>" : ""}</div></td>
+    <td><div class="who">${avatar(W(x.address) || {address: x.address, label: x.name || "HL"}, 24)}<span class="addr" data-copy="${x.address}" title="Copy">${short(x.address)}</span> <span class="name" data-profile="${x.address}" title="Open their profile">${x.name ? esc(x.name) : "Profile"}</span></div></td>
     <td>${styleBadge(x.style)}</td><td>${miniHours(x.hours, x.style, x.address)}</td><td>${coinMix(x.coins)}</td>
     <td class="num">${money(x.value)}</td><td class="num ${cls(x.pnl)}">${money(x.pnl,1)}</td><td class="num ${cls(x.roi)}">${(x.roi*100).toFixed(1)}%</td>
     <td class="num dim">${money(x.volume)}</td><td class="num">${money(x.estStart)}</td><td class="num">${x.growth ? x.growth.toFixed(1)+"x" : "–"}</td>
@@ -2325,6 +2399,278 @@ async function loadLeaders() {
       <a class="btn small" href="https://hyperdash.info/trader/${x.address}" target="_blank" rel="noopener">↗</a></td></tr>`).join("") ||
     `<tr><td colspan="12" class="empty">${r.pending ? "No matches yet. Still working out trading styles…" : "No traders match these filters."}</td></tr>`;
 }
+
+// ---------- profile page: everything public about one wallet, at #/wallet/0x... ----------
+const wp = {addr: "", d: null, err: "", from: "wallets", scope: "perps", metric: "pnl", range: "week", list: "positions", timer: null};
+const wpNum = x => +x || 0, wpSum = (list, f) => list.reduce((s, x) => s + f(x), 0);
+const WP_ADDR = /^0x[0-9a-fA-F]{40}$/, WP_RANGE = {day: "24H", week: "7D", month: "30D", allTime: "ALL"};
+const wpDex = d => d || "main";
+
+// All the math, with no page or network in it (d = what /api/wallet-page sent). Hyperliquid has three kinds of account:
+//  standard         each perp market (main, xyz, ...) holds its own money, so risk is worked out per market
+//  unifiedAccount   spot balances back every market. A market's own "accountValue" is then only the margin set aside for
+//                   it, so dividing by it would show most wallets at ~100% margin and several times their real leverage
+//  portfolioMargin  like unified, but HYPE and BTC count as collateral too; Hyperliquid sends the ratio itself
+function wpRead(d) {
+  const r = {mode: d.mode === "portfolioMargin" ? "pm" : d.mode === "unifiedAccount" ? "unified" : d.mode ? "standard" : null};
+  const price = t => t === 0 ? 1 : d.prices[t], all = Object.entries(d.dexs);
+  r.missing = all.filter(x => !x[1]).map(x => wpDex(x[0])).concat(d.errors.includes("dexs") ? ["builder markets"] : []);
+  r.positions = [];
+  r.dexs = all.filter(x => x[1]).map(([dex, st]) => {
+    const ps = (st.assetPositions || []).map(x => x.position).filter(p => wpNum(p.szi)).map(p => {
+      const size = Math.abs(p.szi), value = Math.abs(p.positionValue);
+      return {coin: p.coin, dex, side: p.szi > 0 ? "LONG" : "SHORT", size, value, entry: wpNum(p.entryPx), mark: value / size, upnl: wpNum(p.unrealizedPnl),
+        roe: wpNum(p.returnOnEquity), liq: p.liquidationPx == null ? null : +p.liquidationPx, margin: wpNum(p.marginUsed),
+        lev: (p.leverage || {}).value, isolated: (p.leverage || {}).type === "isolated", funding: -wpNum((p.cumFunding || {}).sinceOpen)};
+    });
+    r.positions.push(...ps);
+    const ms = st.marginSummary || {};
+    return {dex, name: wpDex(dex), settles: d.settles[dex] || 0, n: ps.length, equity: wpNum(ms.accountValue), notional: wpSum(ps, p => p.value), used: wpNum(ms.totalMarginUsed),
+      maint: wpNum(st.crossMaintenanceMarginUsed), crossEquity: wpNum((st.crossMarginSummary || {}).accountValue), isolated: wpSum(ps.filter(p => p.isolated), p => p.margin)};
+  });
+  r.positions.sort((a, b) => b.value - a.value);
+  const L = wpSum(r.positions.filter(p => p.side === "LONG"), p => p.value), S_ = wpSum(r.positions.filter(p => p.side === "SHORT"), p => p.value);
+  Object.assign(r, {long: L, short: S_, notional: L + S_, net: L + S_ ? (L - S_) / (L + S_) : null, upnl: wpSum(r.positions, p => p.upnl)});
+
+  // what the account is worth. On unified accounts the spot balance already includes the perps margin: don't count it twice
+  const pooled = r.mode === "pm" || r.mode === "unified";
+  r.balances = d.spot ? (d.spot.balances || []).filter(b => wpNum(b.total)).map(b => ({coin: b.coin, token: b.token, total: +b.total, hold: wpNum(b.hold),
+    price: price(b.token), usd: price(b.token) == null ? null : b.total * price(b.token)})).sort((a, b) => Math.abs(b.usd || 0) - Math.abs(a.usd || 0)) : null;
+  r.perps = r.missing.length ? null : wpSum(r.dexs, x => x.equity);
+  const spotAll = r.balances && !d.errors.includes("prices") ? wpSum(r.balances, b => b.usd || 0) : null;
+  r.spot = spotAll == null || !r.mode ? null : pooled ? (r.perps == null ? null : spotAll - r.perps) : spotAll;
+  r.staked = !d.staking ? null : (h => h ? (price(150) == null ? null : h * price(150)) : 0)(wpNum(d.staking.delegated) + wpNum(d.staking.undelegated) + wpNum(d.staking.totalPendingWithdrawal));
+  r.vaults = d.vaults ? wpSum(d.vaults, v => wpNum(v.equity)) : null;
+  const worth = [pooled ? spotAll : r.spot, pooled ? 0 : r.perps, r.staked, r.vaults];
+  r.total = !r.mode || worth.includes(null) ? null : wpSum(worth, x => x);
+
+  // money behind the positions, margin in use, and how close to liquidation (100% = liquidated)
+  const used = wpSum(r.dexs, x => x.used);
+  r.equity = r.usage = r.risk = null; r.usageOf = r.riskOf = "";
+  if (pooled && r.balances) {
+    const held = t => (r.balances.find(b => b.token === t) || {total: 0}).total;
+    const live = r.dexs.filter(x => x.n), eligible = r.mode === "pm" && d.spot.tokenToAvailableAfterMaintenance
+      ? d.spot.tokenToAvailableAfterMaintenance.map(x => x[0]) : [...new Set(live.length ? live.map(x => x.settles) : [0])];
+    if (!eligible.some(t => held(t) && price(t) == null)) r.equity = wpSum(eligible, t => held(t) * (price(t) || 0));
+    if (r.equity >= 1) r.usage = used / r.equity;
+    if (r.mode === "pm") r.risk = d.spot.portfolioMarginRatio == null ? null : +d.spot.portfolioMarginRatio;
+    else for (const t of new Set(live.map(x => x.settles))) {      // Hyperliquid's unified account ratio, per settling token
+      const mine = live.filter(x => x.settles === t), free = held(t) - wpSum(mine, x => x.isolated);
+      if (free > 0) r.risk = Math.max(r.risk || 0, wpSum(mine, x => x.maint) / free);
+    }
+  } else if (r.mode === "standard") {
+    r.equity = wpSum(r.dexs, x => x.equity);
+    for (const x of r.dexs) if (x.n) {                             // each market can be liquidated alone: show the tightest one
+      if (x.equity >= 1 && x.used / x.equity > (r.usage ?? -1)) { r.usage = x.used / x.equity; r.usageOf = x.name; }
+      if (x.crossEquity > 0 && x.maint / x.crossEquity > (r.risk ?? -1)) { r.risk = x.maint / x.crossEquity; r.riskOf = x.name; }
+    }
+    r.broke = r.dexs.filter(x => x.n && x.equity < 1).map(x => x.name);
+  }
+  r.leverage = r.equity >= 1 ? r.notional / r.equity : null;
+  r.nearest = r.positions.filter(p => p.liq != null && p.mark).map(p => ({coin: p.coin, dist: Math.abs(p.liq - p.mark) / p.mark})).sort((a, b) => a.dist - b.dist)[0] || null;
+  return r;
+}
+function wpCurve(d, scope, range, metric) {
+  const key = scope === "perps" ? "perp" + range[0].toUpperCase() + range.slice(1) : range, h = d.portfolio && d.portfolio[key];
+  if (!h) return null;
+  return {points: (h[metric === "pnl" ? "pnlHistory" : "accountValueHistory"] || []).map(p => [p[0] / 1000, +p[1]]), volume: wpNum(h.vlm)};
+}
+const wpLast = c => c && c.points.length ? c.points[c.points.length - 1][1] : null;
+
+// deposits, withdrawals and transfers, in words
+function wpTransfer(x, me) {
+  const d = x.delta, usd = d.usdc != null ? +d.usdc : d.usdcValue != null ? +d.usdcValue : d.netWithdrawnUsd != null ? +d.netWithdrawnUsd : null;
+  const token = d.token || "USDC", out = (d.user || "").toLowerCase() === me, self = out && (d.destination || "").toLowerCase() === me, other = out ? d.destination : d.user;
+  const T = {deposit: ["Deposited", 1], withdraw: ["Withdrew", -1], accountClassTransfer: [d.toPerp ? "Moved spot → perps" : "Moved perps → spot", 0],
+    cStakingTransfer: [d.isDeposit ? "Moved to staking" : "Moved from staking", 0], vaultDeposit: ["Deposited to a vault", -1], vaultCreate: ["Created a vault", -1],
+    vaultWithdraw: ["Withdrew from a vault", 1], vaultDistribution: ["Vault payout", 1], rewardsClaim: ["Claimed rewards", 1], liquidation: ["Liquidated", -1]};
+  const [what, dir] = T[x.delta.type] || (self ? ["Moved between accounts", 0] : d.destination ? (out ? ["Sent", -1] : ["Received", 1])
+    : [x.delta.type.replace(/([A-Z])/g, " $1").replace(/^./, c => c.toUpperCase()), 0]);
+  return {t: x.time / 1000, what, dir, token: String(token), amount: d.amount != null ? +d.amount : usd, usd, other: !self && WP_ADDR.test(other || "") ? other : ""};
+}
+const wpBig = x => Math.abs(x) >= 1e9 ? "$" + (x / 1e9).toFixed(2) + "B" : money(x);      // volumes run into the billions
+const wpAmt = x => x == null ? "–" : Math.abs(x) >= 1e9 ? (x / 1e9).toFixed(2) + "B" : Math.abs(x) >= 1e6 ? (x / 1e6).toFixed(2) + "M" : Math.abs(x) >= 1e4 ? (x / 1e3).toFixed(1) + "K" : x.toLocaleString(undefined, {maximumFractionDigits: Math.abs(x) >= 1 ? 2 : 5});
+const wpCoin = c => wp.d.pairs[c] || c, wpBase = c => wpCoin(c).split("/")[0];
+const wpFull = x => x == null ? "–" : (x < 0 ? "-$" : "$") + Math.abs(x).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const wpPct = x => x == null ? "–" : (x * 100).toFixed(Math.abs(x) < .1 ? 2 : 1) + "%";
+
+// ---- opening it: the address bar holds the wallet, so Back, reload and links all work ----
+const wpHash = () => (location.hash.match(/^#\/wallet\/([^/?]*)/) || [])[1];
+function openProfilePage(addr) { hideProfile(); $("#drawer").classList.remove("open"); drawerAddr = null; location.hash = "#/wallet/" + addr.toLowerCase(); wpRoute(); }
+function wpRoute() {
+  const raw = wpHash();
+  if (raw === undefined) { if (tab === "profile") showTab(wp.from); return; }
+  const addr = raw.toLowerCase();
+  if (tab === "profile" && wp.addr === addr) return;
+  Object.assign(wp, {addr, d: null, err: WP_ADDR.test(addr) ? "" : "That isn't a valid wallet address.", list: "positions"});
+  $("#wpBody").dataset.sec = "overview";
+  showTab("profile"); scrollTo(0, 0); $("main").scrollTop = 0;
+}
+addEventListener("hashchange", wpRoute);
+async function wpLoad() {
+  clearTimeout(wp.timer);
+  const addr = wp.addr; if (!WP_ADDR.test(addr)) return wpDraw();
+  if (!wp.d) wpDraw();
+  if (!document.hidden || !wp.d) {          // a hidden tab stops refreshing, but still loads once
+    try { const d = await api("/api/wallet-page?address=" + addr); if (wp.addr !== addr) return; wp.d = d; wp.err = ""; }
+    catch (e) { if (wp.addr !== addr) return; wp.err = e.message; }
+    if (tab !== "profile") return;
+    wpDraw();
+    const hc = heatCache[addr];
+    if (!hc || Date.now() - hc.at > 300000) api("/api/activity?address=" + addr).then(r => {
+      if (r.wallets[addr]) { heatCache[addr] = {at: Date.now(), heat: r.wallets[addr]}; if (wp.addr === addr && tab === "profile") wpDrawId(); } }).catch(() => {});
+  }
+  clearTimeout(wp.timer); wp.timer = setTimeout(() => { if (tab === "profile") wpLoad(); }, 30000);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && tab === "profile") wpLoad(); });
+
+// ---- drawing ----
+const wpEmpty = t => `<div class="empty" style="padding:28px 14px">${t}</div>`;
+const wpGone = what => wpEmpty(`Couldn't load ${what} from Hyperliquid. Trying again in 30 seconds.`);
+function wpStamp() {
+  const at = wp.d && wp.d.at, el = $("#wpStamp"); if (!el) return;
+  const old = at ? Date.now() / 1000 - at : 0, time = at ? new Date(at * 1000).toLocaleTimeString(undefined, {hour: "2-digit", minute: "2-digit"}) : "";
+  el.innerHTML = !at ? "" : old > 90 ? `<span style="color:var(--warn)">Cached · ${ago(at)} ago</span>${wp.err ? " · " + esc(wp.err) : ""}` : `Live snapshot · as of ${time}`;
+}
+setInterval(() => { if (tab === "profile") wpStamp(); }, 15000);
+function wpDraw() {
+  wpStamp();
+  if (!wp.d) {
+    $("#wpBody").innerHTML = `<div class="card">${wp.err ? `<div class="empty">${esc(wp.err)}${WP_ADDR.test(wp.addr) ? '<br><br><button class="btn primary" data-wpretry>Try again</button>' : ""}</div>` : '<div class="empty">Loading this wallet…</div>'}</div>`;
+    return mobHead();
+  }
+  wp.r = wpRead(wp.d);
+  if (!$("#wpId")) $("#wpBody").innerHTML = `
+    <div class="wp-secs">${["overview", "positions", "activity"].map(s => `<button data-wpsec="${s}" class="${s === $("#wpBody").dataset.sec ? "on" : ""}">${s[0].toUpperCase() + s.slice(1)}</button>`).join("")}</div>
+    <div class="wp-page"><div class="wp-col wp-o"><div class="card wp-id" id="wpId"></div><div class="card wp-stat" id="wpStats"></div></div>
+      <div class="wp-col"><div class="wp-tiles wp-o" id="wpTiles"></div><div class="card wp-o"><div class="wp-tabs" id="wpCTabs"></div><div class="wp-chart" id="wpChart"></div></div>
+        <div class="card wp-p"><div class="wp-tabs" id="wpLTabs"></div><div class="wp-rows" id="wpRows"></div></div></div>
+      <div class="wp-col wp-right wp-a"><div class="card wp-feed"><div class="ph"><h3>Recent activity</h3><span class="wp-lbl">every 30s</span></div><div class="list" id="wpFeed"></div></div></div></div>`;
+  wpDrawId(); wpDrawStats(); wpDrawTiles(); wpDrawChart(); wpDrawList(); wpDrawFeed(); mobHead();
+}
+const wpWallet = () => W(wp.addr) || {address: wp.addr, label: (wp.d && wp.d.name) || "HL " + short(wp.addr), untracked: true};
+function wpDrawId() {
+  if (!$("#wpId")) return;
+  const w = wpWallet();
+  $("#wpId").innerHTML = `<div class="row1">${avatar(w, 64, !w.untracked)}<div><div class="wp-name${nameCls(w)}" style="${nameSty(w)}">${w.untracked ? "" : starBtn(w)}${esc(w.label)}</div>
+      <div class="addr" data-copy="${wp.addr}" title="Copy the full address">${short(wp.addr)} ⧉</div></div></div>
+    <div class="wp-actions">${w.untracked ? `<button class="btn primary" data-track="${wp.addr}" data-name="${esc((wp.d && wp.d.name) || "")}">+ Track</button>` : `<button class="btn" data-edit="${wp.addr}">✎ Edit</button>`}
+      <button class="btn" data-wpshare>Copy link</button></div>${heatStrip(wp.addr)}`;
+}
+const wpKv = (k, v, c, tip) => `<div class="wp-kv"${tip ? ` title="${esc(tip)}"` : ""}><span>${k}</span><span class="${c || ""}">${v}</span></div>`;
+function wpDrawStats() {
+  const {d, r} = wp, st = d.style, pnl = k => wpLast(wpCurve(d, "combined", k, "pnl")), all = pnl("allTime"), day = pnl("day"), vol = wpCurve(d, "combined", "allTime", "pnl");
+  const kind = {standard: ["Standard", "Each perp market holds its own money"], unified: ["Unified", "Spot and perps share one balance"], pm: ["Portfolio margin", "Spot and perps share one balance, and HYPE and BTC count as collateral"]}[r.mode] || ["–", ""];
+  $("#wpStats").innerHTML = `<div class="wp-lbl">Account value</div><div class="wp-big">${wpFull(r.total)}</div>
+    <div class="wp-lbl">Account equity</div>${wpKv("Perps", wpFull(r.perps), "", r.mode === "standard" ? "" : "Margin set aside for perp positions")}${wpKv("Spot", wpFull(r.spot), "", r.mode === "standard" ? "" : "Everything on the spot side that isn't set aside for perps")}
+    ${wpKv("Staked", wpFull(r.staked))}${r.vaults === 0 ? "" : wpKv("Vaults", wpFull(r.vaults))}${wpKv("Account type", kind[0], "", kind[1])}
+    <div class="wp-lbl wp-sect">Overview</div>${wpKv("Unrealized PnL", money(r.upnl, 1), cls(r.upnl))}${wpKv("PnL 24h", money(day, 1), cls(day))}${wpKv("All-time PnL", money(all, 1), cls(all))}${wpKv("All-time volume", vol ? wpBig(vol.volume) : "–")}
+    <div class="wp-lbl wp-sect">Analysis</div>${wpKv("Trading style", styleBadge(st))}${wpKv("Trades per day", st && st.trips ? st.perDay : "–", "", "Closed trades per day, from their last 2,000 fills")}`;
+}
+function wpDrawTiles() {
+  const {d, r} = wp, c = wpCurve(d, wp.scope === "calendar" ? "combined" : wp.scope, wp.range, "pnl"), pnl = wpLast(c);
+  const part = r.missing.length ? `<div class="part">Partial: ${esc(r.missing.join(", "))} unavailable</div>` : "";
+  const bar = (x, k) => `<div class="wp-bar"><i class="${k || ""}" style="width:${Math.max(0, Math.min(100, (x || 0) * 100)).toFixed(1)}%"></i></div>`, heat = x => x >= .8 ? "bad" : x >= .5 ? "warn" : "";
+  const net = r.net, side = net == null ? "" : Math.abs(net) < .15 ? "Balanced" : Math.round(Math.abs(net) * 100) + (net > 0 ? "% long" : "% short");
+  const per = r.mode === "standard" ? r.dexs.filter(x => x.n && x.equity >= 1) : [];
+  const vol = c ? c.volume : null;
+  $("#wpTiles").innerHTML = `
+    <div class="card wp-tile"><span class="wp-lbl">Performance · ${WP_RANGE[wp.range]}</span><div class="v ${cls(pnl)}">${money(pnl, 1)}</div>
+      <div class="sub"><span>${wp.scope === "perps" ? "perps only" : "perps + spot"}</span><span>${vol == null ? "" : wpBig(vol) + " volume"}</span></div></div>
+    <div class="card wp-tile" title="Size of all positions ÷ the money behind them"><span class="wp-lbl">Leverage</span><div class="v">${r.leverage == null ? "–" : r.leverage.toFixed(2) + "×"}</div>${bar((r.leverage || 0) / 20, r.leverage >= 10 ? "bad" : r.leverage >= 5 ? "warn" : "")}
+      <div class="sub"><span>${money(r.notional)} notional</span><span>${money(r.equity)} ${r.mode === "standard" ? "equity" : "collateral"}</span>${per.length > 1 ? `<span>${per.map(x => esc(x.name) + " " + (x.notional / x.equity).toFixed(1) + "×").join(" · ")}</span>` : ""}</div>${part}</div>
+    <div class="card wp-tile" title="Liquidation risk: maintenance margin ÷ the balance behind it. Hyperliquid liquidates at ${r.mode === "pm" ? "about 95" : "100"}%."><span class="wp-lbl">Margin usage</span><div class="v">${wpPct(r.usage)}${r.usageOf && per.length > 1 ? ` <small>${esc(r.usageOf)}</small>` : ""}</div>${bar(r.usage, heat(r.risk))}
+      <div class="sub"><span>Liq. risk ${wpPct(r.risk)}${r.riskOf && per.length > 1 ? " " + esc(r.riskOf) : ""}</span><span>nearest liq. ${r.nearest ? `${wpPct(r.nearest.dist)} ${esc(r.nearest.coin)}` : "–"}</span></div>
+      ${r.broke && r.broke.length ? `<div class="part">No equity left on ${esc(r.broke.join(", "))}</div>` : ""}${part}</div>
+    <div class="card wp-tile" title="Net exposure: (longs − shorts) ÷ (longs + shorts). Longs in one coin and shorts in another still net out."><span class="wp-lbl">Direction bias</span>
+      <div class="v ${net == null || side === "Balanced" ? "" : cls(net)}"${net == null ? ' style="font-size:13px"' : ""}>${net == null ? "No open positions" : side}</div>
+      <div class="wp-bar mid">${net == null ? "" : `<i class="${net < 0 ? "bad" : ""}" style="left:${net < 0 ? 50 + net * 50 : 50}%;width:${Math.abs(net) * 50}%"></i>`}</div>
+      <div class="sub"><span>net exposure</span><span>L ${money(r.long)} · S ${money(r.short)}</span></div>${part}</div>`;
+}
+function wpDrawChart() {
+  const btn = (k, v, t) => `<button data-wp${k}="${v}" class="${wp[k] === v ? "on" : ""}">${t}</button>`, cal = wp.scope === "calendar";
+  $("#wpCTabs").innerHTML = btn("scope", "perps", "Perps") + btn("scope", "combined", "Combined") + btn("scope", "calendar", "Calendar") + '<div class="spacer"></div>'
+    + (cal ? "" : `<div class="rng">${btn("metric", "pnl", "PnL")}${btn("metric", "value", "Value")}</div><div class="rng">${Object.entries(WP_RANGE).map(([k, t]) => btn("range", k, t)).join("")}</div>`);
+  const box = $("#wpChart"), d = wp.d;
+  if (!d.portfolio) return box.innerHTML = wpGone("their PnL history");
+  if (cal) { box.innerHTML = pnlCalendar({monthCurve: wpCurve(d, "combined", "month", "pnl").points, weekCurve: wpCurve(d, "combined", "week", "pnl").points}) || wpEmpty("No PnL history yet"); return; }
+  const pts = wpCurve(d, wp.scope, wp.range, wp.metric).points, val = wp.metric === "value", last = pts.length ? pts[pts.length - 1][1] : null;
+  const title = `${WP_RANGE[wp.range] === "ALL" ? "All-time" : WP_RANGE[wp.range]} ${wp.scope === "perps" ? "perps" : "perps + spot"} ${val ? "account value" : "PnL"}`;
+  const head = (v, when) => `<div class="wp-lbl">${title}${when ? " · " + when : ""}</div><div class="wp-big ${val ? "" : cls(v)}" style="margin-bottom:8px">${v == null ? "–" : (!val && v > 0 ? "+" : "") + wpFull(v)}</div>`;
+  if (pts.length < 2 || pts.every(p => !p[1])) return box.innerHTML = head(last) + wpEmpty("Nothing to chart in this window.");
+  const wd = Math.max(280, box.clientWidth - 28), ht = 260, right = 58, bot = 20, ys = pts.map(p => p[1]);
+  let lo = Math.min(...ys), hi = Math.max(...ys); if (!val) { lo = Math.min(0, lo); hi = Math.max(0, hi); }
+  const room = (hi - lo || Math.abs(hi) || 1) * .06; hi += room; lo -= room;
+  const x0 = pts[0][0], x1 = pts[pts.length - 1][0], X = t => (t - x0) / (x1 - x0 || 1) * (wd - right), Y = v => (hi - v) / (hi - lo) * (ht - bot);
+  const line = pts.map((p, i) => (i ? "L" : "M") + X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1)).join(""), base = Y(val ? lo : 0), col = val || last >= 0 ? "var(--long)" : "var(--short)";
+  const day = t => new Date(t * 1000).toLocaleString(undefined, wp.range === "day" ? {hour: "numeric", minute: "2-digit"} : wp.range === "allTime" ? {month: "short", year: "2-digit"} : {month: "short", day: "numeric"});
+  const nx = wd < 480 ? 3 : 6;
+  box.innerHTML = `<div id="wpHead">${head(last)}</div><svg viewBox="0 0 ${wd} ${ht}" role="img" aria-label="${title}">
+    ${[0, 1, 2, 3, 4].map(i => { const v = lo + (hi - lo) * (.04 + i * .23); return `<line x1="0" x2="${wd - right}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${wd - right + 6}" y="${Y(v) + 3}">${money(v)}</text>`; }).join("")}
+    ${Array.from({length: nx}, (_, i) => { const t = x0 + (x1 - x0) * (i + .5) / nx; return `<text x="${X(t)}" y="${ht - 4}" text-anchor="middle">${day(t)}</text>`; }).join("")}
+    <path d="${line}L${X(x1)},${base}L0,${base}Z" fill="${col}" opacity=".16"/>${val ? "" : `<line x1="0" x2="${wd - right}" y1="${base}" y2="${base}" stroke="var(--grey)" stroke-dasharray="3 3"/>`}
+    <path d="${line}" fill="none" stroke="${col}" stroke-width="2.5" stroke-linejoin="miter"/>
+    <g id="wpCur" visibility="hidden"><line y1="0" y2="${ht - bot}" stroke="var(--grey)"/><rect width="8" height="8" fill="${col}" stroke="#000" stroke-width="2"/></g></svg>`;
+  const svg = box.querySelector("svg"), cur = $("#wpCur");
+  svg.onpointermove = e => { const b = svg.getBoundingClientRect(), t = x0 + Math.min(1, (e.clientX - b.left) / b.width * wd / (wd - right)) * (x1 - x0);
+    const p = pts.reduce((a, q) => Math.abs(q[0] - t) < Math.abs(a[0] - t) ? q : a), x = X(p[0]), l = cur.firstChild, q = cur.lastChild;
+    l.setAttribute("x1", x); l.setAttribute("x2", x); q.setAttribute("x", x - 4); q.setAttribute("y", Y(p[1]) - 4); cur.setAttribute("visibility", "visible"); $("#wpHead").innerHTML = head(p[1], fmtWhen(p[0])); };
+  svg.onpointerleave = () => { cur.setAttribute("visibility", "hidden"); $("#wpHead").innerHTML = head(last); };
+}
+let wpSizeT = null;
+addEventListener("resize", () => { clearTimeout(wpSizeT); wpSizeT = setTimeout(() => { if (tab === "profile" && wp.d && $("#wpChart") && $("#wpChart").clientWidth) wpDrawChart(); }, 150); });
+function wpDrawList() {
+  const {d, r} = wp, box = $("#wpRows"), n = {positions: r.positions.length, balances: r.balances && r.balances.length, orders: d.orders && d.orders.n, fills: null, transfers: null};
+  $("#wpLTabs").innerHTML = Object.keys(n).map(k => `<button data-wplist="${k}" class="${wp.list === k ? "on" : ""}">${k}${n[k] ? " " + n[k].toLocaleString() : ""}</button>`).join("");
+  const table = (heads, rows, none, note) => rows.length ? `<table class="mon"><thead><tr>${heads.map(h => h[0] === ">" ? `<th class="num">${h.slice(1)}</th>` : `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table>${note ? `<p class="hint" style="margin:8px 12px">${note}</p>` : ""}` : wpEmpty(none);
+  const td = (v, c) => `<td class="num ${c || ""}">${v}</td>`, coin = c => c in d.pairs ? `<span class="coin" style="cursor:default">${coinIcon(wpBase(c), 16)}${esc(wpCoin(c))}</span>` : coinLink(c);
+  const newest = x => x && x.n > x.rows.length ? `Newest ${x.rows.length} of ${x.n >= 2000 && wp.list === "fills" ? "2,000+" : x.n.toLocaleString()}.` : "", at = scrollY, top = box.scrollTop, left = box.scrollLeft;
+  box.innerHTML = {
+    positions: () => (r.missing.length ? `<p class="hint" style="margin:8px 12px;color:var(--warn)">Partial: ${esc(r.missing.join(", "))} unavailable</p>` : "") + table(["Asset", "Side", ">Value", ">Size", ">Entry", ">Mark", ">PnL", ">Liq.", ">Margin", ">Funding"], r.positions.map(p =>
+      `<tr><td>${coin(p.coin)}<span class="wp-tag">${p.lev}×${p.isolated ? " iso" : ""}</span></td><td><span class="pill ${p.side}">${p.side}</span></td>${td(money(p.value))}${td(wpAmt(p.size), "dim")}${td(px(p.entry))}${td(px(p.mark))}
+       ${td(`${money(p.upnl, 1)} <span class="dim">${wpPct(p.roe)}</span>`, cls(p.upnl))}${td(p.liq == null ? "–" : px(p.liq))}${td(money(p.margin))}${td(money(p.funding, 1), cls(p.funding))}</tr>`), "No open positions."),
+    balances: () => !r.balances ? wpGone("their balances") : table(["Token", ">Total", ">In use", ">Price", ">Value"], r.balances.map(b =>
+      `<tr><td><span class="coin" style="cursor:default">${coinIcon(b.coin, 16)}${esc(b.coin)}</span></td>${td(wpAmt(b.total))}${td(b.hold > 0 ? wpAmt(b.hold) : "–", "dim")}${td(b.price == null ? "–" : px(b.price))}${td(money(b.usd))}</tr>`), "No spot balances."),
+    orders: () => !d.orders ? wpGone("their orders") : table(["Placed", "Asset", "Order", ">Price", ">Size", ">Value"], d.orders.rows.map(o => { const p = +o.limitPx, trig = o.isTrigger ? +o.triggerPx : 0;
+      return `<tr><td class="dim">${ago(o.timestamp / 1000)}</td><td>${coin(o.coin)}</td><td><span class="${o.side === "B" ? "pos" : "neg"}">${o.side === "B" ? "Buy" : "Sell"}</span> <span class="dim">${esc(o.orderType)}${o.reduceOnly ? " · reduce only" : ""}</span></td>${td(trig ? "at " + px(trig) : px(p))}${td(+o.sz ? wpAmt(+o.sz) : "whole position", "dim")}${td(+o.sz ? money(o.sz * (trig || p)) : "–")}</tr>`; }), "No open orders.", newest(d.orders)),
+    fills: () => !d.fills ? wpGone("their trades") : table(["When", "Asset", "Action", ">Price", ">Size", ">Value", ">Closed PnL"], d.fills.rows.map(f => { const cp = wpNum(f.closedPnl);
+      return `<tr><td class="dim" title="${esc(fmtWhen(f.time / 1000))}">${ago(f.time / 1000)}</td><td>${coin(f.coin)}</td><td>${esc(f.dir || (f.side === "B" ? "Buy" : "Sell"))}</td>${td(px(+f.px))}${td(wpAmt(+f.sz), "dim")}${td(money(f.sz * f.px))}${td(!cp ? "–" : Math.abs(cp) < 10 ? (cp > 0 ? "+" : "") + wpFull(cp) : money(cp, 1), cls(cp))}</tr>`; }), "No trades yet.", newest(d.fills)),
+    transfers: () => !d.transfers ? wpGone("their transfers") : table(["When", "What", ">Amount", ">Value", "With"], d.transfers.map(x => wpTransfer(x, wp.addr)).map(x =>
+      `<tr><td class="dim" title="${esc(fmtWhen(x.t))}">${ago(x.t)}</td><td>${esc(x.what)}</td>${td(`${wpAmt(x.amount)} ${esc(x.token)}`, x.dir > 0 ? "pos" : x.dir < 0 ? "neg" : "")}${td(money(x.usd))}<td>${x.other ? `<span class="addr" data-profile="${esc(x.other)}" title="Open this wallet's profile">${esc(short(x.other))}</span>` : '<span class="dim">–</span>'}</td></tr>`), "No transfers in the last 90 days.", "Up to 90 days back, newest first."),
+  }[wp.list]();
+  box.scrollTop = top; box.scrollLeft = left; if (scrollY !== at) scrollTo(scrollX, at);
+}
+function wpDrawFeed() {
+  const {d} = wp, items = [], byOrder = {};
+  for (const f of (d.fills || {rows: []}).rows) {                  // one line per order, not per partial fill
+    const k = f.coin + f.oid + f.dir, x = byOrder[k], v = f.sz * f.px;
+    if (x) { x.sz += +f.sz; x.usd += v; } else items.push(byOrder[k] = {t: f.time / 1000, coin: f.coin, sz: +f.sz, usd: v, dir: f.dir || (f.side === "B" ? "Buy" : "Sell")});
+  }
+  for (const x of d.transfers || []) items.push({...wpTransfer(x, wp.addr), move: true});
+  items.sort((a, b) => b.t - a.t);
+  const gone = [!d.fills && "trades", !d.transfers && "transfers"].filter(Boolean);
+  $("#wpFeed").innerHTML = (gone.length ? `<p class="hint" style="margin:8px 12px;color:var(--warn)">Couldn't load their ${gone.join(" or ")}.</p>` : "") + (items.slice(0, 40).map(x => `<div class="it">${x.move ? `<span class="wp-ic">${x.dir > 0 ? "↓" : x.dir < 0 ? "↑" : "⇄"}</span>` : coinIcon(wpBase(x.coin), 24)}
+    <div class="t"><b>${x.move ? esc(x.what) : `${esc(x.dir)} ${esc(wpCoin(x.coin))}`}</b><small>${x.move ? `${wpAmt(x.amount)} ${esc(x.token)}` : `${money(x.usd)} at ${px(x.usd / x.sz)}`}</small></div>
+    <div class="when" title="${esc(fmtWhen(x.t))}">${ago(x.t)} ago</div></div>`).join("") || (gone.length ? "" : wpEmpty("No activity yet.")));
+}
+document.addEventListener("click", e => {
+  const t = e.target.closest("[data-profile],[data-wpscope],[data-wpmetric],[data-wprange],[data-wplist],[data-wpsec],[data-wpshare],[data-wpretry]"); if (!t) return;
+  const d = t.dataset;
+  if (d.profile) return openProfilePage(d.profile);
+  if ("wpshare" in d) {
+    const link = location.origin + "/#/wallet/" + wp.addr;
+    return (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject()).then(() => toast("Link copied", short(wp.addr)),
+      () => modal(`<h3>Copy this link</h3><input class="field" style="width:100%" readonly value="${esc(link)}"><div class="row-end"><button class="btn primary" data-close>Done</button></div>`, () => $("#modalBox input").select()));
+  }
+  if ("wpretry" in d) { wp.err = ""; return wpLoad(); }
+  if (d.wpsec) { $("#wpBody").dataset.sec = d.wpsec; document.querySelectorAll("[data-wpsec]").forEach(b => b.classList.toggle("on", b === t)); if (d.wpsec === "overview") wpDrawChart(); return; }
+  if (d.wplist) { wp.list = d.wplist; $("#wpRows").scrollTop = 0; return wpDrawList(); }
+  for (const k of ["scope", "metric", "range"]) if (d["wp" + k]) wp[k] = d["wp" + k];
+  wpDrawChart(); wpDrawTiles();
+});
+$("#wpBack").onclick = () => showTab(wp.from);
+$("#wpGo").onkeydown = e => { if (e.key !== "Enter") return; const a = e.target.value.trim(); if (!WP_ADDR.test(a)) return toast("That isn't a valid wallet address.", "It should be 0x and 40 characters", "SHORT"); e.target.value = ""; e.target.blur(); openProfilePage(a); };
+$("#wSearch").addEventListener("keydown", e => { const a = e.target.value.trim(); if (e.key === "Enter" && WP_ADDR.test(a)) openProfilePage(a); });
 
 // ---------- wallet drawer ----------
 $("#dClose").onclick = () => { $("#drawer").classList.remove("open"); drawerAddr = null; };
@@ -2337,7 +2683,7 @@ function drawerHead(addr) {
 async function openWallet(addr) {
   drawerAddr = addr; drawerHead(addr);
   $("#dAddr").textContent = addr; $("#dAddr").dataset.copy = addr;
-  $("#dDash").href = "https://hyperdash.info/trader/" + addr;
+  $("#dDash").href = "https://hyperdash.info/trader/" + addr; $("#dProf").dataset.profile = addr;
   $("#dBody").innerHTML = '<div class="empty">Loading…</div>'; $("#drawer").classList.add("open");
   const d = await api("/api/wallet?address=" + addr);
   const pos = Object.entries(d.positions).sort((a,b) => b[1].value - a[1].value);
@@ -3071,6 +3417,7 @@ document.addEventListener("keydown", e => { if (e.key !== "Escape") return;
   if ($("#modal").classList.contains("open")) return closeModal();
   if ($("#chartPanel").classList.contains("open")) return closeChart();
   $("#drawer").classList.remove("open"); drawerAddr = null; });
+wpRoute();      // opened from a profile link
 </script>
 </body>
 </html>
