@@ -646,6 +646,7 @@
       portfolio: [120, async () => Object.fromEntries(await ask({ type: "portfolio" }))],
       staking: [300, () => ask({ type: "delegatorSummary" })],
       vaults: [300, () => ask({ type: "userVaultEquities" })],
+      lending: [300, () => ask({ type: "borrowLendUserState" })],
       orders: [45, async () => top(await ask({ type: "frontendOpenOrders", dex: "ALL_DEXS" }), "timestamp")],
       fills: [90, async () => top(await ask({ type: "userFills", aggregateByTime: true }), "time")],
       transfers: [180, () => wpTransfers(addr)],
@@ -661,7 +662,8 @@
     if (!dexs.some(d => data("dex:" + d)) && !data("portfolio")) throw Object.assign(new Error("Couldn't load this wallet. Hyperliquid didn't respond. Try again."), { code: 502 });
     if (!mk.dexs.length) errors.push("dexs");
     const coins = new Set(["orders", "fills"].flatMap(k => (data(k) ? data(k).rows.map(r => r.coin) : [])));
-    const held = new Set([0, 150, ...((data("spot") || {}).balances || []).map(b => b.token)]);             // 150 = HYPE, for staking
+    const held = new Set([0, 150, ...((data("spot") || {}).balances || []).map(b => b.token),
+      ...((data("lending") || {}).tokenToState || []).map(x => x[0])]);             // 150 = HYPE, for staking
     const st = styles[addr], l = (lb.rows || []).find(r => r.address === addr);
     if (!st) queueStyle(addr, true);
     const ats = Object.keys(got).filter(k => k === "spot" || k.startsWith("dex:")).map(k => got[k][0]);
@@ -670,7 +672,7 @@
       prices: Object.fromEntries(Object.entries(prices.px).filter(([t]) => held.has(+t))),
       pairs: Object.fromEntries([...coins].filter(c => prices.pairs[c]).map(c => [c, prices.pairs[c]])),
       style: st ? { style: st.style, holdMin: st.holdMin, trips: st.trips, perDay: st.perDay } : null, errors,
-      ...Object.fromEntries(["mode", "spot", "portfolio", "staking", "vaults", "orders", "fills", "transfers"].map(k => [k, data(k)])) };
+      ...Object.fromEntries(["mode", "spot", "portfolio", "staking", "vaults", "lending", "orders", "fills", "transfers"].map(k => [k, data(k)])) };
   }
 
   // ---------- profile pictures from your Pinterest board ----------

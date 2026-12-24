@@ -14,7 +14,7 @@ const pos = (coin, szi, value, margin, more = {}) => ({ position: { coin, szi: S
 const dex = (equity, used, maint, positions = [], cross = equity) => ({ marginSummary: { accountValue: String(equity), totalMarginUsed: String(used) },
   crossMarginSummary: { accountValue: String(cross) }, crossMaintenanceMarginUsed: String(maint), assetPositions: positions });
 const wallet = o => ({ mode: "disabled", dexs: {}, settles: {}, prices: { 0: 1, 150: 50 }, errors: [], spot: { balances: [] },
-  staking: { delegated: "0", undelegated: "0", totalPendingWithdrawal: "0" }, vaults: [], ...o });
+  staking: { delegated: "0", undelegated: "0", totalPendingWithdrawal: "0" }, vaults: [], lending: { tokenToState: [] }, ...o });
 const usdc = (total, hold = 0) => ({ coin: "USDC", token: 0, total: String(total), hold: String(hold) });
 
 let bad = 0, n = 0;
@@ -88,6 +88,15 @@ eq("unified, no balances", [r.leverage, r.usage, r.total], [null, null, null]);
 // 11. staking and vaults count towards what it's worth: 1000 + (3 + 1) x $50 + 25
 r = wpRead(wallet({ dexs: { "": dex(1000, 0, 0) }, staking: { delegated: "3", undelegated: "1", totalPendingWithdrawal: "0" }, vaults: [{ equity: "25" }] }));
 eq("staking and vaults", r.total, 1225);
+
+// 12. lending: added on a unified account (0x6cd68e: 1266329 lent), already inside the spot balance on portfolio margin
+const loans = { tokenToState: [[0, { supply: { value: "1266329" }, borrow: { value: "0" } }], [150, { supply: { value: "0" }, borrow: { value: "2" } }]] };
+r = wpRead(wallet({ mode: "unifiedAccount", lending: loans, spot: { balances: [usdc(1000)] }, dexs: { "": dex(0, 0, 0) } }));
+eq("unified: lent minus borrowed", [r.lent, r.total], [1266229, 1267229]);
+r = wpRead(wallet({ mode: "portfolioMargin", lending: loans, spot: { balances: [usdc(1000)] }, dexs: { "": dex(0, 0, 0) } }));
+eq("portfolio margin: loans aren't counted twice", [r.lent, r.total], [0, 1000]);
+r = wpRead(wallet({ mode: "unifiedAccount", lending: null, spot: { balances: [usdc(1000)] }, dexs: { "": dex(0, 0, 0) } }));
+eq("lending didn't load: no total claimed", r.total, null);
 
 console.log(`${n - bad}/${n} passed`);
 process.exit(bad ? 1 : 0);

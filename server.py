@@ -1413,6 +1413,7 @@ def wallet_page(addr):
         "portfolio": (120, lambda: dict(ask(type="portfolio"))),
         "staking": (300, lambda: ask(type="delegatorSummary")),
         "vaults": (300, lambda: ask(type="userVaultEquities")),
+        "lending": (300, lambda: ask(type="borrowLendUserState")),
         "orders": (45, lambda: top(ask(type="frontendOpenOrders", dex="ALL_DEXS"), "timestamp")),
         "fills": (90, lambda: top(ask(type="userFills", aggregateByTime=True), "time")),
         "transfers": (180, lambda: wp_transfers(addr)),
@@ -1436,6 +1437,7 @@ def wallet_page(addr):
     coins = {r["coin"] for k in ("orders", "fills") if data[k] for r in data[k]["rows"]}
     prices = got.get("prices") or {"px": {}, "pairs": {}}
     held = {b["token"] for b in (data["spot"] or {}).get("balances", [])} | {0, 150}       # 150 = HYPE, for staking
+    held |= {t for t, _ in (data["lending"] or {}).get("tokenToState", [])}
     st = styles.get(addr)
     if not st:
         queue_style(addr, front=True)
@@ -1445,7 +1447,7 @@ def wallet_page(addr):
             "dexs": {d: data["dex:" + d] for d in dexs}, "settles": _markets.get("settles", {}),
             "prices": {str(t): p for t, p in prices["px"].items() if t in held}, "pairs": {c: prices["pairs"][c] for c in coins if c in prices["pairs"]},
             "style": {k: st.get(k) for k in ("style", "holdMin", "trips", "perDay")} if st else None, "errors": errors,
-            **{k: data[k] for k in ("mode", "spot", "portfolio", "staking", "vaults", "orders", "fills", "transfers")}}
+            **{k: data[k] for k in ("mode", "spot", "portfolio", "staking", "vaults", "lending", "orders", "fills", "transfers")}}
 
 
 # ---------- Matrix: price, OI, CVD and funding read together, plus a liquidation map and whale lean ----------

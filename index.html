@@ -2441,7 +2441,10 @@ function wpRead(d) {
   r.spot = spotAll == null || !r.mode ? null : pooled ? (r.perps == null ? null : spotAll - r.perps) : spotAll;
   r.staked = !d.staking ? null : (h => h ? (price(150) == null ? null : h * price(150)) : 0)(wpNum(d.staking.delegated) + wpNum(d.staking.undelegated) + wpNum(d.staking.totalPendingWithdrawal));
   r.vaults = d.vaults ? wpSum(d.vaults, v => wpNum(v.equity)) : null;
-  const worth = [pooled ? spotAll : r.spot, pooled ? 0 : r.perps, r.staked, r.vaults];
+  // money lent out minus borrowed. On portfolio margin the spot balance already has it (a loan shows as a negative balance)
+  r.lent = r.mode === "pm" ? 0 : !d.lending || d.errors.includes("prices") ? null
+    : wpSum(d.lending.tokenToState || [], ([t, x]) => (wpNum(x.supply.value) - wpNum(x.borrow.value)) * (price(t) || 0));
+  const worth = [pooled ? spotAll : r.spot, pooled ? 0 : r.perps, r.staked, r.vaults, r.lent];
   r.total = !r.mode || worth.includes(null) ? null : wpSum(worth, x => x);
 
   // money behind the positions, margin in use, and how close to liquidation (100% = liquidated)
@@ -2563,7 +2566,7 @@ function wpDrawStats() {
   const kind = {standard: ["Standard", "Each perp market holds its own money"], unified: ["Unified", "Spot and perps share one balance"], pm: ["Portfolio margin", "Spot and perps share one balance, and HYPE and BTC count as collateral"]}[r.mode] || ["–", ""];
   $("#wpStats").innerHTML = `<div class="wp-lbl">Account value</div><div class="wp-big">${wpFull(r.total)}</div>
     <div class="wp-lbl">Account equity</div>${wpKv("Perps", wpFull(r.perps), "", r.mode === "standard" ? "" : "Margin set aside for perp positions")}${wpKv("Spot", wpFull(r.spot), "", r.mode === "standard" ? "" : "Everything on the spot side that isn't set aside for perps")}
-    ${wpKv("Staked", wpFull(r.staked))}${r.vaults === 0 ? "" : wpKv("Vaults", wpFull(r.vaults))}${wpKv("Account type", kind[0], "", kind[1])}
+    ${wpKv("Staked", wpFull(r.staked))}${r.vaults === 0 ? "" : wpKv("Vaults", wpFull(r.vaults))}${r.lent === 0 ? "" : wpKv("Lent out", wpFull(r.lent), "", "Lent through Hyperliquid, minus anything borrowed")}${wpKv("Account type", kind[0], "", kind[1])}
     <div class="wp-lbl wp-sect">Overview</div>${wpKv("Unrealized PnL", money(r.upnl, 1), cls(r.upnl))}${wpKv("PnL 24h", money(day, 1), cls(day))}${wpKv("All-time PnL", money(all, 1), cls(all))}${wpKv("All-time volume", vol ? wpBig(vol.volume) : "–")}
     <div class="wp-lbl wp-sect">Analysis</div>${wpKv("Trading style", styleBadge(st))}${wpKv("Trades per day", st && st.trips ? st.perDay : "–", "", "Closed trades per day, from their last 2,000 fills")}`;
 }
